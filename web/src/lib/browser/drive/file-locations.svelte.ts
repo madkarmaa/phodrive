@@ -1,5 +1,5 @@
 import { SvelteSet } from 'svelte/reactivity';
-import { childFolders, fileKey, ownerKey, type FileGroup } from '@madkarmaa/phodrive-core/files';
+import { fileKey, ownerKey, type FileGroup } from '@madkarmaa/phodrive-core/files';
 import {
     FileLocationsRequestSchema,
     FileLocationsResponseSchema,
@@ -33,26 +33,20 @@ export class DriveFileLocations {
         const context = this.context();
         return context?.kind === 'group' ? context.group : null;
     });
-    readonly destinationLabel = $derived(this.group?.name ?? this.owner?.email);
     saving = $state(false);
     renaming = $state<string | null>(null);
+    /** Move mode: the files view picks the destination, which is the folder it shows. */
     moving = $state(false);
-    destination = $state('');
     error = $state('');
-
-    readonly folders = $derived.by(() => {
-        const owner = this.owner?.accountId;
-        if (!owner) return [];
-        const files = this.group
-            ? this.library.files
-            : this.library.files.filter((file) => file.accountId === owner);
-        return childFolders(files, this.destination);
-    });
+    readonly movesHere = $derived(
+        this.selected.some((file) => file.folder !== this.library.folder)
+    );
 
     constructor(
         private readonly library: DriveLibrary,
         private readonly blocked: () => boolean,
-        private readonly context: () => DriveContext | null
+        private readonly context: () => DriveContext | null,
+        private readonly feedback: (message: string) => void
     ) {}
 
     get disabled() {
@@ -77,16 +71,27 @@ export class DriveFileLocations {
     }
 
     select(file: FileGroup, checked: boolean) {
-        if (!this.canSelect(file)) return;
-        const key = selectionKey(file);
+        this.selectAll([file], checked);
+    }
+
+    /** Header checkbox: select every visible file this selection can hold, or clear them. */
+    selectAll(files: readonly FileGroup[], checked: boolean) {
+        if (this.disabled || this.moving) return;
         if (!checked) {
-            this.keys.delete(key);
+            for (const file of files) this.keys.delete(selectionKey(file));
             return;
         }
 
-        const present = new Set(this.selected.map(selectionKey));
-        for (const saved of this.keys) if (!present.has(saved)) this.keys.delete(saved);
-        this.keys.add(key);
+        // Collect first: every change to `keys` makes `selected` scan the whole library again.
+        const next = new Set(this.selected.map(selectionKey));
+        const owner = this.owner ?? files.find((file) => this.canEdit(file));
+        for (const file of files) {
+            if (next.size >= MAX_FILE_LOCATION_EDITS) break;
+            if (!owner || !this.canEdit(file)) continue;
+            if (this.group || ownerKey(file) === ownerKey(owner)) next.add(selectionKey(file));
+        }
+        this.keys.clear();
+        for (const key of next) this.keys.add(key);
     }
 
     clearSelection() {
@@ -132,7 +137,7 @@ export class DriveFileLocations {
     startMove() {
         if (this.disabled || !this.owner) return;
         this.closeRename();
-        this.destination = '';
+        this.error = '';
         this.moving = true;
     }
 
@@ -142,30 +147,45 @@ export class DriveFileLocations {
         this.moving = false;
     }
 
-    async move() {
+    /** Move the selection into the open folder, or into a new subfolder of it. */
+    async move(newFolder = '') {
         if (!this.moving) return;
+        const name = newFolder.trim();
+        const folder = name
+            ? [this.library.folder, name].filter(Boolean).join('/')
+            : this.library.folder;
         const edits: AccountFileLocationEdit[] = [];
         for (const item of this.selected) {
             const chunk = firstChunk(item);
-            if (!item.accountId || !chunk || item.folder === this.destination) continue;
+            if (!item.accountId || !chunk || item.folder === folder) continue;
 
             edits.push({
                 accountId: item.accountId,
                 fileId: item.fileId,
                 mediaKey: chunk.mediaKey,
-                folder: this.destination
+                folder
             });
         }
-        const edited = await this.save(edits, this.group?.id);
-        if (edited) this.clearSelection();
+        if (!edits.length) {
+            this.error = 'These files are already in this folder.';
+            return;
+        }
+        const edited = await this.save(edits, folder, this.group?.id);
+        if (!edited) return;
+
+        this.clearSelection();
+        // A new folder exists only once files are in it, so open it after the move.
+        if (name) this.library.openFolder(folder);
+        const files = edits.length === 1 ? '1 file' : `${edits.length} files`;
+        this.feedback(`Moved ${files} to ${folder.split('/').at(-1) || 'My files'}.`);
     }
 
-    private async save(files: AccountFileLocationEdit[], groupId?: string) {
+    private async save(files: AccountFileLocationEdit[], folder = '', groupId?: string) {
         const accountId = files[0]?.accountId;
         if (this.disabled || !accountId) return false;
 
         const request = groupId
-            ? GroupMoveRequestSchema.safeParse({ folder: this.destination, files })
+            ? GroupMoveRequestSchema.safeParse({ folder, files })
             : FileLocationsRequestSchema.safeParse({ files });
         if (!request.success) {
             this.error = 'Enter a valid file name or folder.';

@@ -58,8 +58,7 @@ async function updateLocations(tx: Transaction, userId: string, edits: readonly 
                     edits.map((edit) => edit.mediaKey)
                 )
             )
-        )
-        .for('share');
+        );
     const knownFiles = new Set(
         known.map(({ accountId, fileId, mediaKey }) => `${accountId}:${fileId}:${mediaKey}`)
     );
