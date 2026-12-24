@@ -77,6 +77,37 @@ test('library snapshots merge structured warnings across batches', async () => {
     );
 });
 
+test('refresh finishes a listing that the cold-probe limit cut short', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    fetchMock.mockResolvedValueOnce(
+        Response.json({
+            items: [],
+            nextPageToken: '.digest.16',
+            pageTokens: [''],
+            providerPages: 1,
+            partial: true
+        })
+    );
+    fetchMock.mockResolvedValueOnce(
+        Response.json({
+            items: [remoteFile('past-the-limit')],
+            nextPageToken: 'page-two',
+            pageTokens: ['.digest.16'],
+            providerPages: 0,
+            partial: false
+        })
+    );
+
+    const snapshot = (await readLibrarySnapshot(1)).unwrap();
+
+    expect(snapshot.items.map((item) => item.mediaKey)).toEqual(['past-the-limit']);
+    expect(snapshot).toMatchObject({ nextPageToken: 'page-two', pages: 1 });
+    expect(fetchMock.mock.calls.map(([, init]) => init?.body)).toEqual([
+        JSON.stringify({ pageToken: '', pageCount: 1 }),
+        JSON.stringify({ pageToken: '.digest.16', pageCount: 1 })
+    ]);
+});
+
 test('library pages select their account with the shared header', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch');
     fetchMock.mockResolvedValue(Response.json({ items: [], nextPageToken: '', pageTokens: [''] }));

@@ -151,7 +151,8 @@ export class DriveLibrary {
             }));
             const existing = reset ? [] : (this.chunksByAccount.get(account.id) ?? []);
             this.chunksByAccount.set(account.id, mergeAccountChunks(existing, found));
-            cursor.loadedPages = reset ? 1 : cursor.loadedPages + 1;
+            const providerPages = data.providerPages ?? 1;
+            cursor.loadedPages = reset ? providerPages : cursor.loadedPages + providerPages;
             cursor.pageToken = data.nextPageToken;
             successes++;
 
