@@ -5,10 +5,18 @@ import { MAX_SPLIT_HEADER_BYTES, splitHeaderByteLength } from './index';
 import { checkDownloadedPrefix } from './prefix';
 import { SERVER_ERRORS, type ServerError } from '../errors';
 
+const EMPTY = new Uint8Array(0);
+
+function hasNonZeroByte(block: Uint8Array, start: number): boolean {
+    for (let i = start; i < block.length; i++) if (block[i] !== 0) return true;
+
+    return false;
+}
+
 /** Retain only the split header and the current network block, never a whole BMP. */
 export class SplitBmpReader {
     private readonly hash = createHash('sha1');
-    private pending: Uint8Array = new Uint8Array(0);
+    private pending: Uint8Array = EMPTY;
     private received = 0;
     private offset = 0;
     private totalSize = 0;
@@ -42,20 +50,18 @@ export class SplitBmpReader {
         });
     }
 
-    private readBlock(): AsyncResult<Uint8Array | null, ServerError> {
-        return Ok(undefined).andThenAsync(async () => {
-            try {
-                const next = await this.reader.read();
-                if (next.done) return Ok(null);
+    private async nextRawBlock(): Promise<Uint8Array | null | ServerError> {
+        try {
+            const next = await this.reader.read();
+            if (next.done) return null;
 
-                this.received += next.value.byteLength;
-                this.hash.update(next.value);
+            this.received += next.value.byteLength;
+            this.hash.update(next.value);
 
-                return Ok(next.value);
-            } catch {
-                return Err(SERVER_ERRORS.COULD_NOT_READ_THE_DOWNLOADED_FILE);
-            }
-        });
+            return next.value;
+        } catch {
+            return SERVER_ERRORS.COULD_NOT_READ_THE_DOWNLOADED_FILE;
+        }
     }
 
     private readHeader(length: number, expected: SplitHeader): AsyncResult<void, ServerError> {
@@ -64,11 +70,14 @@ export class SplitBmpReader {
 
             const prefix = new Uint8Array(length);
             while (this.offset < length) {
-                const next = await this.readBlock();
-                if (next.isErr()) return next;
+                const block = await this.nextRawBlock();
+                if (block === null) return Err(SERVER_ERRORS.INVALID_DOWNLOADED_BMP);
+                if ('code' in block) return Err(block);
 
-                const copied = next.andThen((block) => this.copyPrefix(block, prefix));
-                if (copied.isErr()) return copied;
+                const part = block.subarray(0, prefix.length - this.offset);
+                prefix.set(part, this.offset);
+                this.offset += part.length;
+                this.pending = block.subarray(part.length);
             }
 
             return checkDownloadedPrefix(prefix, expected, this.received).map((layout) => {
@@ -82,46 +91,31 @@ export class SplitBmpReader {
     readPayload(): AsyncResult<Uint8Array | null, ServerError> {
         return Ok(undefined).andThenAsync(async () => {
             while (!this.closed) {
-                const next = this.pending.length ? Ok(this.pending) : await this.readBlock();
-                this.pending = new Uint8Array(0);
+                let block: Uint8Array | null | ServerError;
+                if (this.pending.length) {
+                    block = this.pending;
+                    this.pending = EMPTY;
+                } else {
+                    block = await this.nextRawBlock();
+                }
                 if (this.closed) return Ok(null);
-                if (next.isErr()) return next;
+                if (block === null) return this.finish();
+                if ('code' in block) return Err(block);
 
-                const processed = next.andThen((block) =>
-                    block === null ? this.finish() : this.takePayload(block)
-                );
-                // A block holding only padding yields no payload, so keep reading.
-                const paddingOnly = processed.isOkAnd((payload) => payload?.length === 0);
-                if (!paddingOnly) return processed;
+                if (this.received > this.totalSize)
+                    return Err(SERVER_ERRORS.INVALID_DOWNLOADED_BMP);
+
+                // Anything after the payload must be zero padding.
+                const payload = block.subarray(0, Math.max(0, this.payloadEnd - this.offset));
+                if (hasNonZeroByte(block, payload.length))
+                    return Err(SERVER_ERRORS.INVALID_DOWNLOADED_BMP);
+
+                this.offset += block.length;
+                if (payload.length) return Ok(payload);
             }
 
             return Ok(null);
         });
-    }
-
-    private copyPrefix(block: Uint8Array | null, prefix: Uint8Array): Result<void, ServerError> {
-        if (block === null) return Err(SERVER_ERRORS.INVALID_DOWNLOADED_BMP);
-
-        const part = block.subarray(0, prefix.length - this.offset);
-        prefix.set(part, this.offset);
-        this.offset += part.length;
-        this.pending = block.subarray(part.length);
-
-        return Ok(undefined);
-    }
-
-    /** The payload part of a block; anything after the payload must be zero padding. */
-    private takePayload(block: Uint8Array): Result<Uint8Array, ServerError> {
-        if (this.received > this.totalSize) return Err(SERVER_ERRORS.INVALID_DOWNLOADED_BMP);
-
-        const payloadBytes = Math.max(0, this.payloadEnd - this.offset);
-        const payload = block.subarray(0, payloadBytes);
-        if (block.subarray(payload.length).some(Boolean))
-            return Err(SERVER_ERRORS.INVALID_DOWNLOADED_BMP);
-
-        this.offset += block.length;
-
-        return Ok(payload);
     }
 
     /** At the end of the body, the BMP must be complete and match its SHA-1. */
@@ -141,7 +135,7 @@ export class SplitBmpReader {
             if (this.closed) return Ok(undefined);
 
             this.closed = true;
-            this.pending = new Uint8Array(0);
+            this.pending = EMPTY;
 
             try {
                 await this.reader.cancel();

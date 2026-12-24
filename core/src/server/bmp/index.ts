@@ -1,6 +1,6 @@
 import { SERVER_ERRORS, type ServerError } from '../errors';
 import { Err, Ok, type Result } from 'results-ts';
-import { SplitHeaderSchema, type SplitHeader } from '../../models';
+import type { SplitHeader } from '../../models';
 import {
     hashHex,
     isSplitBmp,
@@ -9,7 +9,12 @@ import {
     readVarint,
     splitMagic
 } from './fields';
-import { BMP_HEADER_BYTES, SPLIT_MAGIC_WITH_FOLDER, FILE_HASH_BYTES } from '../../bmp/format';
+import {
+    BMP_HEADER_BYTES,
+    FILE_HASH_BYTES,
+    isValidSplitHeader,
+    SPLIT_MAGIC_WITH_FOLDER
+} from '../../bmp/format';
 export {
     BMP_HEADER_BYTES,
     isPossibleSplitBmpSize,
@@ -76,11 +81,9 @@ export function decodeSplitHeader(
                 ...header
             }): Result<{ header: SplitHeader; payloadOffset: number }, ServerError> => {
                 if (header.payloadSize > totalSize - payloadOffset) return invalid();
+                if (!isValidSplitHeader(header)) return Err(SERVER_ERRORS.INVALID_CHUNK_METADATA);
 
-                const parsed = SplitHeaderSchema.safeParse(header);
-                if (!parsed.success) return Err(SERVER_ERRORS.INVALID_CHUNK_METADATA);
-
-                return Ok({ header: parsed.data, payloadOffset });
+                return Ok({ header, payloadOffset });
             }
         );
 }

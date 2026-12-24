@@ -3,7 +3,7 @@ import { afterEach, expect, vi, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import type { UploadedChunk } from '@madkarmaa/phodrive-core/files';
 import { uploadFiles, type UploadJob } from '#browser/files';
-import { HASH_BLOCK_BYTES, hashFile } from '@madkarmaa/phodrive-core/browser/upload/hash';
+import { hashFile } from '@madkarmaa/phodrive-core/browser/upload/hash';
 import { browserUploadResponse } from '../../../core/tests/helpers/upload';
 import { uploadWarningMessage } from '#browser/drive/upload-warning';
 import { PAYLOAD } from '../helpers/files';
@@ -100,21 +100,19 @@ test('account-targeted browser uploads send the header and stamp every chunk', a
     expect(saved[0]).toMatchObject({ accountId: 'account-one', email: 'test@example.com' });
 });
 
-test('full-file hashing reads at most 1 MiB at once and retries reuse the immutable file hash', async () => {
+test('full-file hashing streams large files and retries reuse the immutable file hash', async () => {
     const file = new File([Buffer.alloc(3_000_000, 42)], 'bounded.bin');
     const full = vi
         .spyOn(file, 'arrayBuffer')
         .mockRejectedValue(new Error('whole file allocation prohibited'));
-    const slices = vi.spyOn(file, 'slice');
+    const stream = vi.spyOn(file, 'stream');
     const first = await hashFile(file, () => {});
     expect(first.unwrap()).toBe(
         createHash('sha256').update(Buffer.alloc(3_000_000, 42)).digest('hex')
     );
-    expect(slices).toHaveBeenCalledTimes(3);
-    expect(slices.mock.calls.every(([start, end]) => end! - start! <= HASH_BLOCK_BYTES)).toBe(true);
     const second = await hashFile(file, () => {});
     expect(second.unwrap()).toBe(first.unwrap());
-    expect(slices).toHaveBeenCalledTimes(3);
+    expect(stream).toHaveBeenCalledOnce();
     expect(full).not.toHaveBeenCalled();
 });
 

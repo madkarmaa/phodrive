@@ -4,7 +4,32 @@ import { Err, Ok, type AsyncResult, type Result } from 'results-ts';
 import type { ApplicationError } from '../errors';
 import { MAX_CONCURRENT_WORKERS } from '../models';
 
-// Result-returning wrappers around hash-wasm, whose WASM calls can throw.
+// Result-returning wrappers around hash-wasm and runtime-detected Node/Bun native crypto.
+
+export interface StreamingHasher {
+    update(bytes: Uint8Array): unknown;
+    digest(encoding: 'hex'): string;
+    init?: () => StreamingHasher;
+}
+
+interface NativeHash {
+    update(data: Uint8Array | string): NativeHash;
+    digest(encoding: 'hex'): string;
+}
+
+interface NativeCrypto {
+    createHash(algorithm: 'sha1' | 'sha256'): NativeHash;
+}
+
+type BuiltinLoader = { getBuiltinModule?: (id: string) => unknown };
+
+/** Resolve native `node:crypto` on Node/Bun without pulling a Node import into browser bundles. */
+export function nativeCrypto(): NativeCrypto | null {
+    const proc = (globalThis as { process?: BuiltinLoader }).process;
+    const mod = proc?.getBuiltinModule?.('node:crypto') as Partial<NativeCrypto> | undefined;
+
+    return typeof mod?.createHash === 'function' ? (mod as NativeCrypto) : null;
+}
 
 export const HASH_ERROR = {
     code: 'HASH_INITIALIZATION_FAILED',
@@ -16,13 +41,19 @@ export const FILE_READ_ERROR = {
     message: 'Could not read the selected file.'
 } as const satisfies ApplicationError;
 
-/** Reuse an idle hasher from `available` when there is one, or create a new one. */
+/** Acquire a native Node/Bun hasher when available, else reuse or create a pooled WASM hasher. */
 export function acquireHasher(
     factory: () => Promise<IHasher>,
-    available: IHasher[] = []
-): AsyncResult<IHasher, ApplicationError> {
+    available: IHasher[] = [],
+    algorithm?: 'sha1' | 'sha256'
+): AsyncResult<StreamingHasher, ApplicationError> {
     return Ok(undefined).andThenAsync(async () => {
         try {
+            if (algorithm) {
+                const native = nativeCrypto();
+                if (native) return Ok(native.createHash(algorithm));
+            }
+
             const reusable = available.pop();
             if (reusable) return Ok(reusable.init());
 
@@ -37,19 +68,24 @@ export function acquireHasher(
 
 /** A failed WASM operation may leave its state unusable; a failed file read does not. */
 export function releaseHasher(
-    hasher: IHasher,
+    hasher: StreamingHasher,
     available: IHasher[],
     result: Result<unknown, ApplicationError>
 ): void {
+    if (typeof hasher.init !== 'function') return;
+
     const reusable = result.match({
         Ok: () => true,
         Err: (error) => error.code === FILE_READ_ERROR.code
     });
 
-    if (reusable && available.length < MAX_CONCURRENT_WORKERS) available.push(hasher);
+    if (reusable && available.length < MAX_CONCURRENT_WORKERS) available.push(hasher as IHasher);
 }
 
-export function updateHasher(hasher: IHasher, bytes: Uint8Array): Result<void, ApplicationError> {
+export function updateHasher(
+    hasher: StreamingHasher,
+    bytes: Uint8Array
+): Result<void, ApplicationError> {
     try {
         hasher.update(bytes);
 
@@ -59,7 +95,7 @@ export function updateHasher(hasher: IHasher, bytes: Uint8Array): Result<void, A
     }
 }
 
-export function digestHasher(hasher: IHasher): Result<string, ApplicationError> {
+export function digestHasher(hasher: StreamingHasher): Result<string, ApplicationError> {
     try {
         return Ok(hasher.digest('hex'));
     } catch {

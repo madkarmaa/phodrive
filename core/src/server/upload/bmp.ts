@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { Err, Ok, type AsyncResult, type Result } from 'results-ts';
 import { SERVER_ERRORS, type ServerError } from '../errors';
 import type { ReceivedUpload } from './input';
-import { payloadReader, verifiedStream, type NextBlock } from './verified-stream';
 
 const TRANSFER_BLOCK_BYTES = 64 * 1024;
+const ZERO_BLOCK = new Uint8Array(TRANSFER_BLOCK_BYTES);
 
 export interface UploadBmpSource {
     body: ReadableStream<Uint8Array>;
@@ -14,63 +14,129 @@ export interface UploadBmpSource {
     drain: () => AsyncResult<void, ServerError>;
 }
 
+/** Shared stream lifecycle for verified BMP emission and relay without per-block Result wrappers. */
+function createBmpStream(
+    input: ReceivedUpload,
+    expectedLength: number,
+    onPull: (
+        readPayload: () => Promise<Uint8Array | null | ServerError>
+    ) => Promise<Uint8Array | null | ServerError>
+): { body: ReadableStream<Uint8Array>; verified: AsyncResult<void, ServerError> } {
+    const reader = input.payload.getReader();
+    let received = 0;
+    let closed = false;
+    let settle: (result: Result<void, ServerError>) => void = () => {};
+    const verification = new Promise<Result<void, ServerError>>((resolve) => {
+        settle = resolve;
+    });
+
+    const stop = async (error: ServerError, controller?: ReadableStreamDefaultController) => {
+        closed = true;
+        settle(Err(error));
+        controller?.error(error);
+        try {
+            await reader.cancel();
+        } catch {
+            // Preserve the verification or transport error if cancellation fails.
+        } finally {
+            reader.releaseLock();
+        }
+    };
+
+    const readPayload = async (): Promise<Uint8Array | null | ServerError> => {
+        let next: ReadableStreamReadResult<Uint8Array>;
+        try {
+            next = await reader.read();
+        } catch {
+            return SERVER_ERRORS.FILE_RECEIVE_FAILED;
+        }
+        if (closed) return SERVER_ERRORS.FILE_RECEIVE_FAILED;
+
+        if (!next.done) {
+            received += next.value.length;
+            return received > expectedLength ? SERVER_ERRORS.INVALID_CHUNK_SIZE : next.value;
+        }
+        if (received !== expectedLength) return SERVER_ERRORS.INCOMPLETE_FILE;
+
+        const finished = await input.finished();
+        return finished.match<null | ServerError>({ Ok: () => null, Err: (err) => err });
+    };
+
+    const body = new ReadableStream<Uint8Array>(
+        {
+            async pull(controller) {
+                if (closed) return;
+
+                const block = await onPull(readPayload);
+                if (closed) return;
+
+                if (block === null) {
+                    closed = true;
+                    reader.releaseLock();
+                    settle(Ok(undefined));
+                    controller.close();
+                    return;
+                }
+                if ('code' in block) {
+                    await stop(block, controller);
+                    return;
+                }
+                controller.enqueue(block);
+            },
+            cancel: () => stop(SERVER_ERRORS.FILE_RECEIVE_FAILED)
+        },
+        { highWaterMark: 0 }
+    );
+
+    return { body, verified: Ok(undefined).and(verification) };
+}
+
 /** Encode and verify a BMP in fixed-sized pieces before permitting the Google commit. */
 export function encodeUploadBmp(input: ReceivedUpload): UploadBmpSource {
     const hash = createHash('sha1');
-    const payload = payloadReader(input, input.header.payloadSize);
-    const zeros = new Uint8Array(TRANSFER_BLOCK_BYTES);
     let prefixSent = false;
     let payloadDone = false;
     let pending: Uint8Array = new Uint8Array();
     let padding = input.bmp.paddingSize;
 
-    const nextBlock: NextBlock = () =>
-        Ok(undefined).andThenAsync(async (): Promise<Result<Uint8Array | null, ServerError>> => {
+    const { body, verified } = createBmpStream(
+        input,
+        input.header.payloadSize,
+        async (readPayload) => {
             if (!prefixSent) {
                 prefixSent = true;
-
-                return Ok(input.bmp.prefix);
+                hash.update(input.bmp.prefix);
+                return input.bmp.prefix;
             }
 
             while (!pending.length && !payloadDone) {
-                const read = await payload.read();
-                if (read.isErr()) return read;
-
-                read.inspect((part) => {
-                    if (part) pending = part;
-                    else payloadDone = true;
-                });
+                const part = await readPayload();
+                if (part === null) {
+                    payloadDone = true;
+                } else if ('code' in part) {
+                    return part;
+                } else {
+                    pending = part;
+                }
             }
+
             if (pending.length) {
                 const block = pending.subarray(0, TRANSFER_BLOCK_BYTES);
                 pending = pending.subarray(block.length);
-
-                return Ok(block);
-            }
-            if (padding > 0) {
-                const block = zeros.subarray(0, padding);
-                padding -= block.length;
-
-                return Ok(block);
-            }
-
-            return Ok(null);
-        });
-
-    const hashedBlock: NextBlock = () =>
-        nextBlock().andThen((block) => {
-            if (block) {
                 hash.update(block);
-
-                return Ok(block);
+                return block;
             }
 
-            return hash.digest('hex') === input.sha1
-                ? Ok(null)
-                : Err(SERVER_ERRORS.UPLOAD_INTEGRITY_FAILED);
-        });
+            if (padding > 0) {
+                const block = ZERO_BLOCK.subarray(0, padding);
+                padding -= block.length;
+                hash.update(block);
+                return block;
+            }
 
-    const { body, verified } = verifiedStream(hashedBlock, payload);
+            return hash.digest('hex') === input.sha1 ? null : SERVER_ERRORS.UPLOAD_INTEGRITY_FAILED;
+        }
+    );
 
     return bmpSource(body, verified, input.bmp.totalSize, input.sha1);
 }
@@ -81,34 +147,25 @@ export function encodeUploadBmp(input: ReceivedUpload): UploadBmpSource {
  */
 export function relayUploadBmp(input: ReceivedUpload): UploadBmpSource {
     const length = input.bmp.totalSize;
-    const payload = payloadReader(input, length);
     const hash = createHash('sha1');
     const prefix = input.bmp.prefix;
     let prefixOffset = 0;
 
-    const nextBlock: NextBlock = () =>
-        Ok(undefined).andThenAsync(async () => {
-            const read = await payload.read();
-            if (read.isErr()) return read;
+    const { body, verified } = createBmpStream(input, length, async (readPayload) => {
+        const block = await readPayload();
+        if (block === null)
+            return hash.digest('hex') === input.sha1 ? null : SERVER_ERRORS.UPLOAD_INTEGRITY_FAILED;
+        if ('code' in block) return block;
 
-            const block = read.unwrap();
-            if (block === null)
-                return hash.digest('hex') === input.sha1
-                    ? Ok(null)
-                    : Err(SERVER_ERRORS.UPLOAD_INTEGRITY_FAILED);
+        if (prefixOffset < prefix.length) {
+            if (!prefixMatches(block, prefix, prefixOffset))
+                return SERVER_ERRORS.UPLOAD_INTEGRITY_FAILED;
 
-            if (prefixOffset < prefix.length) {
-                if (!prefixMatches(block, prefix, prefixOffset))
-                    return Err(SERVER_ERRORS.UPLOAD_INTEGRITY_FAILED);
-
-                prefixOffset += Math.min(block.length, prefix.length - prefixOffset);
-            }
-            hash.update(block);
-
-            return Ok(block);
-        });
-
-    const { body, verified } = verifiedStream(nextBlock, payload);
+            prefixOffset += Math.min(block.length, prefix.length - prefixOffset);
+        }
+        hash.update(block);
+        return block;
+    });
 
     return bmpSource(body, verified, length, input.sha1);
 }

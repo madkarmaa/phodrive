@@ -48,6 +48,16 @@ test('identical folder files on two accounts remain two groups', () => {
     expect(groupChunks([first, second])).toHaveLength(2);
 });
 
+test('groups keep the order their first chunk was listed in when accounts interleave', () => {
+    const groups = groupChunks([
+        chunk({ fileId: 'first' }),
+        chunk({ fileId: 'second', accountId: 'account-two' }),
+        chunk({ fileId: 'third' })
+    ]);
+
+    expect(groups.map((group) => group.fileId)).toEqual(['first', 'second', 'third']);
+});
+
 test('the stable account id wins over the mutable email', () => {
     expect(ownerKey({ email: 'owner@example.com', accountId: 'account-one' })).toBe('account-one');
     expect(ownerKey({ email: 'owner@example.com' })).toBe('owner@example.com');

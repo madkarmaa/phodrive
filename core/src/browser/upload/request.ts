@@ -60,23 +60,6 @@ function parseEvent(data: string): Result<UploadEvent, ApplicationError> {
     );
 }
 
-function readEvent(
-    reader: ReadableStreamDefaultReader<EventSourceMessage>
-): AsyncResult<UploadEvent, ApplicationError> {
-    return Ok(undefined).andThenAsync(async () => {
-        let next: Awaited<ReturnType<typeof reader.read>>;
-
-        try {
-            next = await reader.read();
-        } catch {
-            return Err(UPLOAD_STREAM_INTERRUPTED);
-        }
-        if (next.done) return Err(UPLOAD_STREAM_INTERRUPTED);
-
-        return parseEvent(next.value.data);
-    });
-}
-
 function readUploadResponse(
     response: Response,
     onEvent: (event: UploadEvent) => Result<void, ApplicationError>
@@ -100,23 +83,31 @@ function readUploadResponse(
 
         try {
             while (true) {
-                const received = await readEvent(reader);
+                let next: ReadableStreamReadResult<EventSourceMessage>;
+                try {
+                    next = await reader.read();
+                } catch {
+                    return Err(UPLOAD_STREAM_INTERRUPTED);
+                }
+                if (next.done) return Err(UPLOAD_STREAM_INTERRUPTED);
 
-                const handled = received.andThen((event): Result<boolean, ApplicationError> => {
-                    if (
-                        event.type === UploadEventType.Error &&
-                        event.retryAfterSeconds !== undefined
-                    )
-                        return Err({
-                            code: 'THROTTLED',
-                            message: event.error,
-                            retryAfterSeconds: event.retryAfterSeconds
-                        } as const);
-                    if (event.type === UploadEventType.Error)
-                        return Err({ code: 'UPLOAD_FAILED', message: event.error } as const);
+                const handled = parseEvent(next.value.data).andThen(
+                    (event): Result<boolean, ApplicationError> => {
+                        if (
+                            event.type === UploadEventType.Error &&
+                            event.retryAfterSeconds !== undefined
+                        )
+                            return Err({
+                                code: 'THROTTLED',
+                                message: event.error,
+                                retryAfterSeconds: event.retryAfterSeconds
+                            } as const);
+                        if (event.type === UploadEventType.Error)
+                            return Err({ code: 'UPLOAD_FAILED', message: event.error } as const);
 
-                    return onEvent(event).map(() => event.type === UploadEventType.Complete);
-                });
+                        return onEvent(event).map(() => event.type === UploadEventType.Complete);
+                    }
+                );
                 const terminal = handled.match<Result<void, ApplicationError> | null>({
                     Ok: (complete) => (complete ? Ok(undefined) : null),
                     Err: (error) => Err(error)

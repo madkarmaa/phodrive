@@ -25,12 +25,13 @@ import { FolderNavigation } from '#browser/drive/folder-navigation';
 import type { FolderOpenMode } from '#browser/drive/folder-history';
 import { foldersFor, visibleFilesFor } from '#browser/drive/library-folders';
 import {
+    applyLoadedPages,
+    applyRefreshedSnapshots,
     cursorFor,
     failureMessage,
     flattenChunks,
     hasMore as libraryHasMore,
     libraryMembers,
-    mergeAccountChunks,
     pruneCursors,
     warningMessage,
     type AccountCursor,
@@ -134,48 +135,26 @@ export class DriveLibrary {
             return;
         }
 
-        const failures: MemberFailure[] = [];
-        const warnings: LibraryWarning[] = [];
-        let successes = 0;
+        const targets = members
+            .map((account) => {
+                const cursor = cursorFor(this.cursors, account);
+                return { account, cursor, pageToken: reset ? '' : cursor.pageToken };
+            })
+            .filter(({ pageToken }) => reset || pageToken !== '');
 
-        for (const account of members) {
-            const cursor = cursorFor(this.cursors, account);
-            const pageToken = reset ? '' : cursor.pageToken;
-            if (!reset && !pageToken) continue;
+        const responses = await Promise.all(
+            targets.map(async (target) => ({
+                ...target,
+                loaded: await readLibraryPage(target.pageToken, target.account.id)
+            }))
+        );
+        if (request !== this.libraryRequest) return;
 
-            const loaded = await readLibraryPage(pageToken, account.id);
-            if (request !== this.libraryRequest) return;
-
-            if (loaded.isErr()) {
-                failures.push({ account, message: loaded.unwrapErr().message });
-                if (reset) this.chunksByAccount.set(account.id, []);
-                continue;
-            }
-
-            const data = loaded.unwrap();
-            warnings.push(...(data.warnings ?? []));
-            const found = data.items.map((item): UploadedChunk => ({
-                ...item,
-                email: account.email
-            }));
-            const existing = reset ? [] : (this.chunksByAccount.get(account.id) ?? []);
-            this.chunksByAccount.set(account.id, mergeAccountChunks(existing, found));
-            const providerPages = data.providerPages ?? 1;
-            cursor.loadedPages = reset ? providerPages : cursor.loadedPages + providerPages;
-            cursor.pageToken = data.nextPageToken;
-            successes++;
-
-            if (data.nextPageToken && cursor.pageTokens.has(data.nextPageToken)) {
-                cursor.pageToken = '';
-                failures.push({
-                    account,
-                    message: 'Google Photos repeated a library page. Refresh to try again.'
-                });
-            } else if (cursor.pageToken) {
-                cursor.pageTokens.add(cursor.pageToken);
-            }
-        }
-
+        const { failures, successes, warnings } = applyLoadedPages(
+            responses,
+            this.chunksByAccount,
+            reset
+        );
         const applied = this.finish(request, failures, successes, warnings);
         if (applied) this.navigation.settle(this.hasMore);
     }
@@ -198,36 +177,25 @@ export class DriveLibrary {
             return;
         }
 
-        const failures: MemberFailure[] = [];
-        const warnings: LibraryWarning[] = [];
-        let successes = 0;
+        const targets = members.map((account) => ({
+            account,
+            cursor: cursorFor(this.cursors, account)
+        }));
+        const responses = await Promise.all(
+            targets.map(async (target) => ({
+                ...target,
+                refreshed: await readLibrarySnapshot(
+                    Math.max(1, target.cursor.loadedPages),
+                    target.account.id
+                )
+            }))
+        );
+        if (request !== this.libraryRequest) return;
 
-        for (const account of members) {
-            const cursor = cursorFor(this.cursors, account);
-            const refreshed = await readLibrarySnapshot(
-                Math.max(1, cursor.loadedPages),
-                account.id
-            );
-            if (request !== this.libraryRequest) return;
-
-            if (refreshed.isErr()) {
-                failures.push({ account, message: refreshed.unwrapErr().message });
-                continue;
-            }
-
-            const snapshot = refreshed.unwrap();
-            warnings.push(...(snapshot.warnings ?? []));
-            this.chunksByAccount.set(
-                account.id,
-                snapshot.items.map((item) => ({ ...item, email: account.email }))
-            );
-            cursor.loadedPages = snapshot.pages;
-            cursor.pageToken = snapshot.nextPageToken;
-            cursor.pageTokens.clear();
-            if (cursor.pageToken) cursor.pageTokens.add(cursor.pageToken);
-            successes++;
-        }
-
+        const { failures, successes, warnings } = applyRefreshedSnapshots(
+            responses,
+            this.chunksByAccount
+        );
         const applied = this.finish(request, failures, successes, warnings);
         if (applied) this.navigation.settle(this.hasMore);
     }

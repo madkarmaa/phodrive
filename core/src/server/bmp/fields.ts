@@ -55,7 +55,7 @@ export function isSplitBmp(prefix: Uint8Array, totalSize: number): boolean {
 }
 
 export function hashHex(bytes: Uint8Array): string {
-    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('hex');
 }
 
 export function readVarint(

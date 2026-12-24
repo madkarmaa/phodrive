@@ -1,6 +1,6 @@
 import { Err, Ok, type Result } from 'results-ts';
-import { FileSort, FileActionKind, FolderPathSchema } from './models';
-import { MAX_CHUNK_PAYLOAD_BYTES } from './bmp/format';
+import { FileSort, FileActionKind } from './models';
+import { isValidFolderPath, MAX_CHUNK_PAYLOAD_BYTES } from './bmp/format';
 import type { ApplicationError } from './errors';
 import type { FileGroup } from './file-groups';
 
@@ -44,7 +44,7 @@ export function normalizedFolder(folder?: string): string {
 export function resolveFolder(folder?: string): Result<string, ApplicationError> {
     if (!folder) return Ok('');
 
-    return FolderPathSchema.safeParse(folder).success ? Ok(folder) : Err(INVALID_FOLDER_PATH);
+    return isValidFolderPath(folder) ? Ok(folder) : Err(INVALID_FOLDER_PATH);
 }
 
 /**
@@ -130,18 +130,19 @@ export function fileType(name: string): string {
     return extension.slice(0, 5).toUpperCase();
 }
 
+const NAME_COLLATOR = new Intl.Collator();
+
+const SORT_COMPARATORS: Record<FileSort, (first: FileGroup, second: FileGroup) => number> = {
+    [FileSort.ModifiedDescending]: (first, second) =>
+        second.at - first.at || NAME_COLLATOR.compare(first.name, second.name),
+    [FileSort.ModifiedAscending]: (first, second) =>
+        first.at - second.at || NAME_COLLATOR.compare(first.name, second.name),
+    [FileSort.NameDescending]: (first, second) => NAME_COLLATOR.compare(second.name, first.name),
+    [FileSort.NameAscending]: (first, second) => NAME_COLLATOR.compare(first.name, second.name)
+};
+
 export function sortFiles(files: readonly FileGroup[], order: FileSort): FileGroup[] {
-    return files.toSorted((first, second) => {
-        if (order === FileSort.ModifiedDescending)
-            return second.at - first.at || first.name.localeCompare(second.name);
-        if (order === FileSort.ModifiedAscending)
-            return first.at - second.at || first.name.localeCompare(second.name);
-
-        const byName = first.name.localeCompare(second.name);
-        if (order === FileSort.NameDescending) return -byName;
-
-        return byName;
-    });
+    return files.toSorted(SORT_COMPARATORS[order]);
 }
 
 export type FileAction = { fileId: string; kind: FileActionKind };
@@ -158,7 +159,7 @@ export function filterFiles(
     const modifiedSince = Date.now() - Number(modifiedDays) * DAY_MS;
 
     return files.filter((file) => {
-        if (!file.name.toLocaleLowerCase().includes(query)) return false;
+        if (query && !file.name.toLocaleLowerCase().includes(query)) return false;
         if (type && fileType(file.name) !== type) return false;
         if (modifiedDays) return file.at >= modifiedSince;
 

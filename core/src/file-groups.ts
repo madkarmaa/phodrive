@@ -19,11 +19,6 @@ export type FileGroup = {
     trashedChunks?: UploadedChunk[];
 };
 
-type IndexedFileGroup = {
-    file: FileGroup;
-    chunkPositions?: Map<number, number>;
-};
-
 function chunksAreComplete(chunks: readonly UploadedChunk[], count: number | null): boolean {
     return (
         count !== null &&
@@ -42,15 +37,28 @@ export function fileKey(file: { email: string; fileId: string; accountId?: strin
 }
 
 export function groupChunks(items: UploadedChunk[]): FileGroup[] {
-    const groups = new Map<string, IndexedFileGroup>();
+    const groups: FileGroup[] = [];
+    const byOwner = new Map<string, Map<string, FileGroup>>();
+    let chunkPositions: Map<FileGroup, Map<number, number>> | undefined;
+    let lastOwner = '';
+    let lastOwnerMap: Map<string, FileGroup> | undefined;
 
     for (const chunk of items) {
-        const key = fileKey(chunk);
-        const entry = groups.get(key);
+        const owner = ownerKey(chunk);
+        if (owner !== lastOwner || !lastOwnerMap) {
+            lastOwner = owner;
+            lastOwnerMap = byOwner.get(owner);
+            if (!lastOwnerMap) {
+                lastOwnerMap = new Map();
+                byOwner.set(owner, lastOwnerMap);
+            }
+        }
+        const ownerMap = lastOwnerMap;
 
-        if (!entry) {
+        const group = ownerMap.get(chunk.fileId);
+        if (!group) {
             const name = chunk.displayName ?? chunk.originalName;
-            const file: FileGroup = {
+            const created: FileGroup = {
                 email: chunk.email,
                 ...(chunk.accountId ? { accountId: chunk.accountId } : {}),
                 fileHash: chunk.fileHash,
@@ -62,15 +70,15 @@ export function groupChunks(items: UploadedChunk[]): FileGroup[] {
                 chunks: [chunk],
                 complete: false
             };
-            groups.set(key, { file });
-
+            ownerMap.set(chunk.fileId, created);
+            groups.push(created);
             continue;
         }
 
-        const group = entry.file;
+        let positions = chunkPositions?.get(group);
         let position: number | undefined;
-        if (entry.chunkPositions) {
-            position = entry.chunkPositions.get(chunk.chunkIndex);
+        if (positions) {
+            position = positions.get(chunk.chunkIndex);
         } else if (group.chunks[0].chunkIndex === chunk.chunkIndex) {
             position = 0;
         }
@@ -84,8 +92,12 @@ export function groupChunks(items: UploadedChunk[]): FileGroup[] {
 
         if (position === undefined) {
             // Single-chunk files need no map. Positions stay valid until the final sort.
-            entry.chunkPositions ??= new Map([[group.chunks[0].chunkIndex, 0]]);
-            entry.chunkPositions.set(chunk.chunkIndex, group.chunks.length);
+            if (!positions) {
+                positions = new Map([[group.chunks[0].chunkIndex, 0]]);
+                chunkPositions ??= new Map();
+                chunkPositions.set(group, positions);
+            }
+            positions.set(chunk.chunkIndex, group.chunks.length);
             group.chunks.push(chunk);
         } else {
             group.chunks[position] = chunk;
@@ -98,16 +110,24 @@ export function groupChunks(items: UploadedChunk[]): FileGroup[] {
         }
     }
 
-    return [...groups.values()].map(({ file: group }) => {
-        group.chunks.sort((first, second) => first.chunkIndex - second.chunkIndex);
-        group.at = group.chunks.reduce((latest, chunk) => Math.max(latest, chunk.at), 0);
+    for (const group of groups) {
+        const chunks = group.chunks;
+        chunks.sort((first, second) => first.chunkIndex - second.chunkIndex);
+        let latest = 0;
+        let chunkCount: number | null = null;
+        let contiguous = true;
+        for (let i = 0; i < chunks.length; i++) {
+            const chunk = chunks[i];
+            if (chunk.at > latest) latest = chunk.at;
+            if (chunkCount === null && chunk.isLast) chunkCount = chunk.chunkIndex + 1;
+            if (chunk.chunkIndex !== i) contiguous = false;
+        }
+        group.at = latest;
+        group.chunkCount = chunkCount;
+        group.complete = contiguous && chunkCount === chunks.length;
+    }
 
-        const last = group.chunks.find((chunk) => chunk.isLast);
-        group.chunkCount = last ? last.chunkIndex + 1 : null;
-        group.complete = chunksAreComplete(group.chunks, group.chunkCount);
-
-        return group;
-    });
+    return groups;
 }
 
 /** Split grouped chunks into the active Files view and the Trash view. */

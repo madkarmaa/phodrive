@@ -13,13 +13,14 @@ export interface UploadTask {
     cancel: () => AsyncResult<void, ServerError>;
 }
 
+const SSE_ENCODER = new TextEncoder();
+
 /** Coalesce progress so a paused browser cannot grow the server's event queue. */
 export function uploadEventStream({ run, cancel }: UploadTask): Response {
     let open = true;
     let finished = false;
     let progress: UploadEvent | null = null;
     const confirmations: UploadEvent[] = [];
-    const encoder = new TextEncoder();
     const flush = (controller: ReadableStreamDefaultController<Uint8Array>) => {
         // Enqueue only while the browser is reading, so events coalesce instead of queueing.
         if (!open || (controller.desiredSize ?? 0) <= 0) return;
@@ -27,7 +28,7 @@ export function uploadEventStream({ run, cancel }: UploadTask): Response {
         const event = progress ?? confirmations.shift();
         if (event) {
             progress = null;
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+            controller.enqueue(SSE_ENCODER.encode(`data: ${JSON.stringify(event)}\n\n`));
 
             return;
         }

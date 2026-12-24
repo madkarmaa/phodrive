@@ -1,5 +1,12 @@
-import type { GoogleAccountSummary, LibraryWarning } from '@madkarmaa/phodrive-core/models';
+import type {
+    GoogleAccountSummary,
+    LibraryResponse,
+    LibraryWarning
+} from '@madkarmaa/phodrive-core/models';
 import type { UploadedChunk } from '@madkarmaa/phodrive-core/files';
+import type { LibrarySnapshot } from '@madkarmaa/phodrive-core/browser/library';
+import type { ApplicationError } from '@madkarmaa/phodrive-core/errors';
+import type { Result } from 'results-ts';
 import type { DriveContext } from '#browser/drive/context.svelte';
 
 export type AccountCursor = {
@@ -89,4 +96,93 @@ export function warningMessage(warnings: readonly LibraryWarning[]): string | nu
     if (codes.has('ENTRY_PARSE_FAILED')) return 'Some Google Photos items could not be read.';
 
     return null;
+}
+
+export type BatchSummary = {
+    failures: MemberFailure[];
+    warnings: LibraryWarning[];
+    successes: number;
+};
+
+export function applyLoadedPages(
+    responses: readonly {
+        account: GoogleAccountSummary;
+        cursor: AccountCursor;
+        loaded: Result<LibraryResponse, ApplicationError>;
+    }[],
+    chunksByAccount: Map<string, UploadedChunk[]>,
+    reset: boolean
+): BatchSummary {
+    const failures: MemberFailure[] = [];
+    const warnings: LibraryWarning[] = [];
+    let successes = 0;
+
+    for (const { account, cursor, loaded } of responses) {
+        loaded.match({
+            Err: (error) => {
+                failures.push({ account, message: error.message });
+                if (reset) chunksByAccount.set(account.id, []);
+            },
+            Ok: (data) => {
+                warnings.push(...(data.warnings ?? []));
+                const found = data.items.map((item): UploadedChunk => ({
+                    ...item,
+                    email: account.email
+                }));
+                const existing = reset ? [] : (chunksByAccount.get(account.id) ?? []);
+                chunksByAccount.set(account.id, mergeAccountChunks(existing, found));
+                const providerPages = data.providerPages ?? 1;
+                cursor.loadedPages = reset ? providerPages : cursor.loadedPages + providerPages;
+                cursor.pageToken = data.nextPageToken;
+                successes++;
+
+                if (data.nextPageToken && cursor.pageTokens.has(data.nextPageToken)) {
+                    cursor.pageToken = '';
+                    failures.push({
+                        account,
+                        message: 'Google Photos repeated a library page. Refresh to try again.'
+                    });
+                } else if (cursor.pageToken) {
+                    cursor.pageTokens.add(cursor.pageToken);
+                }
+            }
+        });
+    }
+
+    return { failures, warnings, successes };
+}
+
+export function applyRefreshedSnapshots(
+    responses: readonly {
+        account: GoogleAccountSummary;
+        cursor: AccountCursor;
+        refreshed: Result<LibrarySnapshot, ApplicationError>;
+    }[],
+    chunksByAccount: Map<string, UploadedChunk[]>
+): BatchSummary {
+    const failures: MemberFailure[] = [];
+    const warnings: LibraryWarning[] = [];
+    let successes = 0;
+
+    for (const { account, cursor, refreshed } of responses) {
+        refreshed.match({
+            Err: (error) => {
+                failures.push({ account, message: error.message });
+            },
+            Ok: (snapshot) => {
+                warnings.push(...(snapshot.warnings ?? []));
+                chunksByAccount.set(
+                    account.id,
+                    snapshot.items.map((item) => ({ ...item, email: account.email }))
+                );
+                cursor.loadedPages = snapshot.pages;
+                cursor.pageToken = snapshot.nextPageToken;
+                cursor.pageTokens.clear();
+                if (cursor.pageToken) cursor.pageTokens.add(cursor.pageToken);
+                successes++;
+            }
+        });
+    }
+
+    return { failures, warnings, successes };
 }

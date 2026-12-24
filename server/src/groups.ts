@@ -65,27 +65,29 @@ export function listGoogleAccountGroups(
 ): AsyncResult<GoogleAccountGroup[], AuthError> {
     return Ok(undefined).andThenAsync(async () => {
         try {
-            const groups = await store.db
-                .select({ id: googleAccountGroup.id, name: googleAccountGroup.name })
-                .from(googleAccountGroup)
-                .where(eq(googleAccountGroup.userId, userId))
-                .orderBy(asc(googleAccountGroup.name), asc(googleAccountGroup.id));
-            const members = await store.db
-                .select({
-                    groupId: googleAccountGroupMember.groupId,
-                    id: googleAccount.id,
-                    email: googleAccount.email
-                })
-                .from(googleAccountGroupMember)
-                .innerJoin(
-                    googleAccount,
-                    and(
-                        eq(googleAccount.userId, googleAccountGroupMember.userId),
-                        eq(googleAccount.id, googleAccountGroupMember.googleAccountId)
+            const [groups, members] = await Promise.all([
+                store.db
+                    .select({ id: googleAccountGroup.id, name: googleAccountGroup.name })
+                    .from(googleAccountGroup)
+                    .where(eq(googleAccountGroup.userId, userId))
+                    .orderBy(asc(googleAccountGroup.name), asc(googleAccountGroup.id)),
+                store.db
+                    .select({
+                        groupId: googleAccountGroupMember.groupId,
+                        id: googleAccount.id,
+                        email: googleAccount.email
+                    })
+                    .from(googleAccountGroupMember)
+                    .innerJoin(
+                        googleAccount,
+                        and(
+                            eq(googleAccount.userId, googleAccountGroupMember.userId),
+                            eq(googleAccount.id, googleAccountGroupMember.googleAccountId)
+                        )
                     )
-                )
-                .where(eq(googleAccountGroupMember.userId, userId))
-                .orderBy(asc(googleAccount.email), asc(googleAccount.id));
+                    .where(eq(googleAccountGroupMember.userId, userId))
+                    .orderBy(asc(googleAccount.email), asc(googleAccount.id))
+            ]);
             const byGroup = new Map<string, GoogleAccountGroup['members']>();
 
             for (const member of members) {

@@ -37,6 +37,10 @@
             "@madkarmaa/phodrive-core": "./src/bmp/format.ts",
             "default": "./dist/bmp/format.js"
         },
+        "./bmp/validate": {
+            "@madkarmaa/phodrive-core": "./src/bmp/validate.ts",
+            "default": "./dist/bmp/validate.js"
+        },
         "./browser": {
             "@madkarmaa/phodrive-core": "./src/browser/index.ts",
             "default": "./dist/browser/index.js"
@@ -237,6 +241,10 @@
             "@madkarmaa/phodrive-core": "./src/server/photos/library/drive-pages.ts",
             "default": "./dist/server/photos/library/drive-pages.js"
         },
+        "./server/photos/library/item-parser": {
+            "@madkarmaa/phodrive-core": "./src/server/photos/library/item-parser.ts",
+            "default": "./dist/server/photos/library/item-parser.js"
+        },
         "./server/photos/library/listing": {
             "@madkarmaa/phodrive-core": "./src/server/photos/library/listing.ts",
             "default": "./dist/server/photos/library/listing.js"
@@ -329,10 +337,6 @@
             "@madkarmaa/phodrive-core": "./src/server/upload/stream.ts",
             "default": "./dist/server/upload/stream.js"
         },
-        "./server/upload/verified-stream": {
-            "@madkarmaa/phodrive-core": "./src/server/upload/verified-stream.ts",
-            "default": "./dist/server/upload/verified-stream.js"
-        },
         "./server/workers": {
             "@madkarmaa/phodrive-core": "./src/server/workers.ts",
             "default": "./dist/server/workers.js"
@@ -379,6 +383,7 @@
             "./auth": "./dist/auth.js",
             "./bmp/errors": "./dist/bmp/errors.js",
             "./bmp/format": "./dist/bmp/format.js",
+            "./bmp/validate": "./dist/bmp/validate.js",
             "./browser": "./dist/browser/index.js",
             "./browser/api": "./dist/browser/api.js",
             "./browser/chunk-verifier": "./dist/browser/chunk-verifier.js",
@@ -429,6 +434,7 @@
             "./server/photos/library": "./dist/server/photos/library/index.js",
             "./server/photos/library/content-groups": "./dist/server/photos/library/content-groups.js",
             "./server/photos/library/drive-pages": "./dist/server/photos/library/drive-pages.js",
+            "./server/photos/library/item-parser": "./dist/server/photos/library/item-parser.js",
             "./server/photos/library/listing": "./dist/server/photos/library/listing.js",
             "./server/photos/library/metadata": "./dist/server/photos/library/metadata.js",
             "./server/photos/library/probe": "./dist/server/photos/library/probe.js",
@@ -452,7 +458,6 @@
             "./server/upload/multipart-streams": "./dist/server/upload/multipart-streams.js",
             "./server/upload/spool": "./dist/server/upload/spool.js",
             "./server/upload/stream": "./dist/server/upload/stream.js",
-            "./server/upload/verified-stream": "./dist/server/upload/verified-stream.js",
             "./server/workers": "./dist/server/workers.js",
             "./upload": "./dist/upload.js",
             "./validation": "./dist/validation.js",

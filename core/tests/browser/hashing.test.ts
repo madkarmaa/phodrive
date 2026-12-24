@@ -5,13 +5,15 @@ import { encodeSplitBmp } from '../helpers/split-bmp';
 
 test('concurrent hashing isolates reusable states and failed reads cannot contaminate later files', async () => {
     const damaged = new File([new Uint8Array(2 * 1024 * 1024).fill(99)], 'damaged.bin');
-    const slice = damaged.slice.bind(damaged);
-    vi.spyOn(damaged, 'slice').mockImplementation((start, end) => {
-        if (!start) return slice(start, end);
-        const blob = new Blob();
-        vi.spyOn(blob, 'arrayBuffer').mockRejectedValue(new Error('read failure'));
-        return blob;
-    });
+    let pulls = 0;
+    vi.spyOn(damaged, 'stream').mockReturnValue(
+        new ReadableStream({
+            pull(controller) {
+                if (pulls++) controller.error(new Error('read failure'));
+                else controller.enqueue(new Uint8Array(1024).fill(99));
+            }
+        })
+    );
     const failed = await hashFile(damaged, () => {});
     expect(failed.unwrapErr().code).toBe('FILE_READ_FAILED');
 
@@ -41,6 +43,8 @@ test('concurrent hashing isolates reusable states and failed reads cannot contam
 test('bounded native hashing agrees with SHA256, caches identity and falls back when unavailable', async () => {
     const bytes = new Uint8Array(64 * 1024).fill(42);
     const expected = createHash('sha256').update(bytes).digest('hex');
+    // Exercise the browser WebCrypto + WASM fallback path by disabling Node builtin crypto.
+    const builtin = vi.spyOn(process, 'getBuiltinModule').mockReturnValue(undefined);
     const digest = vi.spyOn(crypto.subtle, 'digest');
     try {
         const file = new File([bytes], 'native.bin');
@@ -61,6 +65,7 @@ test('bounded native hashing agrees with SHA256, caches identity and falls back 
         expect(fallbackProgress).toEqual([bytes.length]);
     } finally {
         digest.mockRestore();
+        builtin.mockRestore();
     }
 });
 
