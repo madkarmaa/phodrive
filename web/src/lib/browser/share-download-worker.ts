@@ -25,7 +25,7 @@ async function open(message: Extract<ShareDownloadWorkerRequest, { kind: 'open' 
         message.handle ?? null,
         message.name
     ).andThenAsync(async (sink) => {
-        const writer = await ShareDownloadWriter.start(message.file, sink);
+        const writer = await ShareDownloadWriter.start(message.content, sink);
 
         if (writer.isErr()) await sink.discard();
 

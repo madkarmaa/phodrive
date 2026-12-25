@@ -32,6 +32,7 @@
         "@fontsource-variable/google-sans-flex": "^5.3.1",
         "@madkarmaa/phodrive-core": "^1.4.1",
         "better-auth": "^1.7.14",
+        "client-zip": "^2.6.0",
         "noph-ui": "^0.51.2",
         "pretty-bytes": "^7.2.0",
         "results-ts": "^4.4.0",

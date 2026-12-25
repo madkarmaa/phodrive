@@ -37,7 +37,7 @@
       "dependencies": {
         "@clack/prompts": "^1.8.1",
         "@commander-js/extra-typings": "~15.0.0",
-        "@madkarmaa/phodrive-core": "^1.0.0",
+        "@madkarmaa/phodrive-core": "^1.4.1",
         "cli-table3": "^0.6.5",
         "commander": "~15.0.0",
         "env-paths": "^4.0.0",
@@ -112,6 +112,7 @@
         "@fontsource-variable/google-sans-flex": "^5.3.1",
         "@madkarmaa/phodrive-core": "^1.4.1",
         "better-auth": "^1.7.14",
+        "client-zip": "^2.6.0",
         "noph-ui": "^0.51.2",
         "pretty-bytes": "^7.2.0",
         "results-ts": "^4.4.0",
@@ -547,6 +548,8 @@
     "cli-highlight": ["cli-highlight@2.1.11", "", { "dependencies": { "chalk": "^4.0.0", "highlight.js": "^10.7.1", "mz": "^2.4.0", "parse5": "^5.1.1", "parse5-htmlparser2-tree-adapter": "^6.0.0", "yargs": "^16.0.0" }, "bin": { "highlight": "bin/highlight" } }, "sha512-9KDcoEVwyUXrjcJNvHD0NFc/hiwe/WPVYIleQh2O1N2Zro5gWJZ/K+3DGn8w8P/F6FxOgzyC5bxDyHIgCSPhGg=="],
 
     "cli-table3": ["cli-table3@0.6.5", "", { "dependencies": { "string-width": "^4.2.0" }, "optionalDependencies": { "@colors/colors": "1.5.0" } }, "sha512-+W/5efTR7y5HRD7gACw9yQjqMVvEMLBHmboM/kPWam+H+Hmyrgjh6YncVKK122YZkXrLudzTuAukUw9FnMf7IQ=="],
+
+    "client-zip": ["client-zip@2.6.0", "", {}, "sha512-+JDh9eDN24rK1Bk/5zR8jQsiHV7NODTBXgJlvZIdAHGQzZdx9YS3zQegT8i/0Enf0gYIoHABIoaq4FCZzf+/+g=="],
 
     "cliui": ["cliui@9.0.1", "", { "dependencies": { "string-width": "^7.2.0", "strip-ansi": "^7.1.0", "wrap-ansi": "^9.0.0" } }, "sha512-k7ndgKhwoQveBL+/1tqGJYNz097I7WOvwbmmU2AR5+magtbjPWQTS1C5vzGkBC8Ym8UWRzfKUzUUqFLypY4Q+w=="],
 

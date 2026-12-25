@@ -5,10 +5,11 @@ import type { PublicShare } from '@madkarmaa/phodrive-core/models';
 import type { ShareDownloadOutcome, ShareDownloadTarget } from '#browser/share-download-protocol';
 import { asyncOk, fileOf, PAYLOAD } from '../helpers/share-download';
 
-const { get, pick, download, offer } = vi.hoisted(() => ({
+const { get, pick, download, archive, offer } = vi.hoisted(() => ({
     get: vi.fn(),
     pick: vi.fn(),
     download: vi.fn(),
+    archive: vi.fn(),
     offer: vi.fn()
 }));
 vi.mock('#browser/shares', () => ({ getPublicShare: get }));
@@ -16,6 +17,10 @@ vi.mock('#browser/share-download', () => ({
     pickShareDownloadTarget: pick,
     downloadShareFile: download,
     offerShareDownload: offer
+}));
+vi.mock('#browser/share-archive', () => ({
+    archiveName: ({ name }: PublicShare) => `${name}.zip`,
+    downloadShareArchive: archive
 }));
 const { PublicShareViewer } = await import('#browser/share-viewer.svelte');
 
@@ -149,5 +154,24 @@ test('token navigation aborts an active download and releases a late OPFS result
     expect(release).toHaveBeenCalledTimes(1);
     expect(offer).not.toHaveBeenCalled();
     expect(viewer.manifest?.name).toBe('B');
+    expect(viewer.downloading).toBe('');
+});
+
+test('the whole share is offered as one zip, and only one download runs at a time', async () => {
+    const viewer = new PublicShareViewer();
+    await viewer.load('A');
+    const transfer = pendingResult<ShareDownloadOutcome>();
+    archive.mockReturnValue(transfer.result);
+
+    const task = viewer.downloadAll();
+    await vi.waitFor(() => expect(archive).toHaveBeenCalledOnce());
+    expect(viewer.downloading).toBe('all');
+    await viewer.download(share('A').files[0]!);
+    expect(download).not.toHaveBeenCalled();
+
+    transfer.resolve(Ok({ kind: 'saved' }));
+    await task;
+    expect(pick).toHaveBeenCalledExactlyOnceWith('A.zip');
+    expect(offer).toHaveBeenCalledExactlyOnceWith({ kind: 'saved' }, 'A.zip');
     expect(viewer.downloading).toBe('');
 });

@@ -6,9 +6,9 @@ import {
     updateHasher
 } from '@madkarmaa/phodrive-core/browser/hashers';
 import type { ApplicationError } from '@madkarmaa/phodrive-core/errors';
-import type { ShareFile } from '@madkarmaa/phodrive-core/models';
 import { Err, Ok, type AsyncResult } from 'results-ts';
 import type {
+    ShareDownloadContent,
     ShareDownloadDirectory,
     ShareDownloadFileHandle,
     ShareDownloadOutcome,
@@ -177,27 +177,29 @@ export class ShareDownloadWriter {
     private closed = false;
 
     private constructor(
-        private readonly file: ShareFile,
+        private readonly content: ShareDownloadContent,
         private readonly hasher: Parameters<typeof updateHasher>[0],
         private readonly sink: ShareDownloadSink
     ) {}
 
     static start(
-        file: ShareFile,
+        content: ShareDownloadContent,
         sink: ShareDownloadSink
     ): AsyncResult<ShareDownloadWriter, ApplicationError> {
         return acquireHasher(createSHA256).map(
-            (hasher) => new ShareDownloadWriter(file, hasher, sink)
+            (hasher) => new ShareDownloadWriter(content, hasher, sink)
         );
     }
 
     append(bytes: Uint8Array<ArrayBuffer>): AsyncResult<void, ApplicationError> {
         return Ok(undefined).andThenAsync<void, ApplicationError>(async () => {
-            if (this.closed || this.written + bytes.byteLength > this.file.size)
+            if (this.closed || this.written + bytes.byteLength > this.content.size)
                 return Err(INTEGRITY_FAILED);
 
-            const hashed = updateHasher(this.hasher, bytes);
-            if (hashed.isErr()) return hashed;
+            if (this.content.fileHash !== null) {
+                const hashed = updateHasher(this.hasher, bytes);
+                if (hashed.isErr()) return hashed;
+            }
 
             const written = await this.sink.write(bytes, this.written);
             if (written.isErr()) return written;
@@ -212,11 +214,13 @@ export class ShareDownloadWriter {
         return Ok(undefined)
             .andThen(() => (this.closed ? Err(INTEGRITY_FAILED) : Ok(undefined)))
             .andThen(() =>
-                this.written === this.file.size ? Ok(undefined) : Err(INTEGRITY_FAILED)
+                this.written === this.content.size ? Ok(undefined) : Err(INTEGRITY_FAILED)
             )
             .andThen(() => digestHasher(this.hasher))
             .andThen((digest) =>
-                digest === this.file.fileHash ? Ok(undefined) : Err(INTEGRITY_FAILED)
+                this.content.fileHash === null || digest === this.content.fileHash
+                    ? Ok(undefined)
+                    : Err(INTEGRITY_FAILED)
             )
             .andThenAsync(() => this.sink.close())
             .map(() => {

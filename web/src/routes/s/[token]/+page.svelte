@@ -2,7 +2,7 @@
     import { page } from '$app/state';
     import { Button, LoadingIndicator } from 'noph-ui';
     import prettyBytes from 'pretty-bytes';
-    import { PublicShareViewer } from '#browser/share-viewer.svelte';
+    import { PublicShareViewer, WHOLE_SHARE } from '#browser/share-viewer.svelte';
     import IconFolder from '~icons/material-symbols/folder-outline';
     import IconDescription from '~icons/material-symbols/description-outline';
     import IconDownload from '~icons/material-symbols/download';
@@ -64,19 +64,41 @@
             {#if viewer.manifest?.kind === 'folder'}
                 <p class="m-0 mt-1 text-sm text-muted">
                     {viewer.manifest.files.length}
-                    {viewer.manifest.files.length === 1 ? 'file' : 'files'}
+                    {viewer.manifest.files.length === 1 ? 'file' : 'files'}, {prettyBytes(
+                        viewer.manifest.files.reduce((sum, file) => sum + file.size, 0)
+                    )}
                 </p>
             {/if}
             {#if viewer.downloading}
-                <p class="m-0 mt-1 text-sm text-muted" role="status">
-                    Downloading {percent}%&hellip;
-                </p>
+                <div class="mt-1 flex items-center gap-2">
+                    <p class="m-0 text-sm text-muted" role="status">
+                        Downloading {percent}%&hellip;
+                    </p>
+                    <Button variant="text" size="xs" onclick={() => viewer.cancel()}>Cancel</Button>
+                </div>
             {/if}
             {#if viewer.downloadError}
                 <p class="m-0 mt-1 text-sm text-error">{viewer.downloadError}</p>
             {/if}
         </div>
-        <Button variant="outlined" size="s" href="/">Open Phodrive</Button>
+        <div class="flex flex-wrap gap-2">
+            {#if viewer.manifest?.kind === 'folder' && viewer.manifest.files.length}
+                <Button
+                    variant="tonal"
+                    size="s"
+                    loading={viewer.downloading === WHOLE_SHARE}
+                    loadingAriaLabel="Downloading all files"
+                    disabled={!!viewer.downloading}
+                    onclick={() => {
+                        void viewer.downloadAll();
+                    }}
+                >
+                    {#snippet start()}<IconDownload aria-hidden="true" />{/snippet}
+                    Download all
+                </Button>
+            {/if}
+            <Button variant="outlined" size="s" href="/">Open Phodrive</Button>
+        </div>
     </header>
 
     {#if viewer.loading}

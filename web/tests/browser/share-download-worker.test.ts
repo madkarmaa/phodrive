@@ -98,7 +98,12 @@ test('reactive file metadata is cloneable at the worker boundary', async () => {
     const opened = await client.open(file, { kind: 'automatic' });
 
     expect(opened.isOk()).toBe(true);
-    expect(copied).toEqual({ kind: 'open', file: fileOf(PAYLOAD), name: expect.any(String) });
+    const { size, fileHash } = fileOf(PAYLOAD);
+    expect(copied).toEqual({
+        kind: 'open',
+        content: { size, fileHash },
+        name: expect.any(String)
+    });
 });
 
 test('the worker discards its open sink before replying to a failed write', async () => {
@@ -136,7 +141,7 @@ test('the worker discards its open sink before replying to a failed write', asyn
             scope.dispatchEvent(new MessageEvent('message', { data: message }));
         });
     }
-    expect((await send({ kind: 'open', file: fileOf(PAYLOAD), name: 'owned-temp' })).kind).toBe(
+    expect((await send({ kind: 'open', content: fileOf(PAYLOAD), name: 'owned-temp' })).kind).toBe(
         'opened'
     );
     expect((await send({ kind: 'append', bytes: PAYLOAD })).kind).toBe('failed');

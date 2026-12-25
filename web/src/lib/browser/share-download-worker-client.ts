@@ -1,8 +1,8 @@
 import type { ApplicationError } from '@madkarmaa/phodrive-core/errors';
-import type { ShareFile } from '@madkarmaa/phodrive-core/models';
 import { Err, Ok, type AsyncResult, type Result } from 'results-ts';
 import {
     SHARE_DOWNLOAD_TEMP_PREFIX,
+    type ShareDownloadContent,
     type ShareDownloadFileHandle,
     type ShareDownloadOutcome,
     type ShareDownloadStorage,
@@ -107,12 +107,15 @@ class ShareDownloadWorkerClient implements ShareDownloadWorker {
         });
     }
 
-    open(file: ShareFile, target: ShareDownloadTarget): AsyncResult<void, ApplicationError> {
+    open(
+        { size, fileHash }: ShareDownloadContent,
+        target: ShareDownloadTarget
+    ): AsyncResult<void, ApplicationError> {
         const handle = target.kind === 'picker' ? target.handle : undefined;
-        const metadata = { ...file };
+        const content = { size, fileHash };
         const request: ShareDownloadWorkerRequest = handle
-            ? { kind: 'open', file: metadata, name: this.name, handle }
-            : { kind: 'open', file: metadata, name: this.name };
+            ? { kind: 'open', content, name: this.name, handle }
+            : { kind: 'open', content, name: this.name };
 
         return this.request(request).map(() => undefined);
     }

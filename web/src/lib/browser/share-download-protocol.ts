@@ -1,8 +1,10 @@
 import type { ApplicationError } from '@madkarmaa/phodrive-core/errors';
-import type { ShareFile } from '@madkarmaa/phodrive-core/models';
 import type { AsyncResult } from 'results-ts';
 
 export const SHARE_DOWNLOAD_TEMP_PREFIX = 'phodrive-share-';
+
+/** What the worker saves. An archive has no hash, because each file in it was checked already. */
+export type ShareDownloadContent = { readonly size: number; readonly fileHash: string | null };
 
 export type ShareDownloadTarget =
     | { readonly kind: 'automatic' }
@@ -48,7 +50,10 @@ export interface ShareDownloadStorage {
 }
 
 export interface ShareDownloadWorker {
-    open(file: ShareFile, target: ShareDownloadTarget): AsyncResult<void, ApplicationError>;
+    open(
+        content: ShareDownloadContent,
+        target: ShareDownloadTarget
+    ): AsyncResult<void, ApplicationError>;
     append(bytes: Uint8Array<ArrayBuffer>): AsyncResult<void, ApplicationError>;
     finish(): AsyncResult<ShareDownloadOutcome, ApplicationError>;
     abort(): AsyncResult<void, ApplicationError>;
@@ -57,7 +62,7 @@ export interface ShareDownloadWorker {
 export type ShareDownloadWorkerRequest =
     | {
           readonly kind: 'open';
-          readonly file: ShareFile;
+          readonly content: ShareDownloadContent;
           readonly name: string;
           readonly handle?: ShareDownloadFileHandle;
       }

@@ -1,6 +1,18 @@
+import type { ApplicationError } from '@madkarmaa/phodrive-core/errors';
 import type { PublicShare, ShareFile } from '@madkarmaa/phodrive-core/models';
+import type { AsyncResult } from 'results-ts';
 import { getPublicShare } from './shares';
-import { downloadShareFile, offerShareDownload, pickShareDownloadTarget } from './share-download';
+import { archiveName, downloadShareArchive } from './share-archive';
+import {
+    downloadShareFile,
+    offerShareDownload,
+    pickShareDownloadTarget,
+    type ShareDownloadOptions
+} from './share-download';
+import type { ShareDownloadOutcome } from './share-download-protocol';
+
+/** Marks a download of every file; a single file is marked by its own id. */
+export const WHOLE_SHARE = 'all';
 
 export class PublicShareViewer {
     manifest = $state<PublicShare | null>(null);
@@ -40,18 +52,41 @@ export class PublicShareViewer {
         });
     }
 
-    async download(file: ShareFile) {
+    download(file: ShareFile) {
+        return this.save(file.id, file.name, file.chunkCount, (options) =>
+            downloadShareFile(this.token, file, options)
+        );
+    }
+
+    /** Download the whole share, with its subfolders, as one zip file. */
+    async downloadAll() {
+        const share = this.manifest;
+        if (!share) return;
+
+        const chunks = share.files.reduce((sum, file) => sum + file.chunkCount, 0);
+        await this.save(WHOLE_SHARE, archiveName(share), chunks, (options) =>
+            downloadShareArchive(this.token, share, options)
+        );
+    }
+
+    private async save(
+        id: string,
+        name: string,
+        total: number,
+        start: (
+            options: ShareDownloadOptions
+        ) => AsyncResult<ShareDownloadOutcome, ApplicationError>
+    ) {
         if (this.downloading) return;
 
         const active = new AbortController();
-        const token = this.token;
         this.downloadRequest = active;
-        this.downloading = file.id;
+        this.downloading = id;
         this.downloadError = '';
-        this.progress = { done: 0, total: file.chunkCount };
+        this.progress = { done: 0, total };
 
         try {
-            const picked = await pickShareDownloadTarget(file.name);
+            const picked = await pickShareDownloadTarget(name);
             if (active.signal.aborted) return;
 
             await picked.match<void | Promise<void>>({
@@ -61,7 +96,7 @@ export class PublicShareViewer {
                 Ok: async (target) => {
                     if (target.kind === 'cancelled') return;
 
-                    const result = await downloadShareFile(token, file, {
+                    const result = await start({
                         target,
                         signal: active.signal,
                         onProgress: (done, total) => {
@@ -75,7 +110,7 @@ export class PublicShareViewer {
                                 if (outcome.kind === 'file') await outcome.release();
                                 return;
                             }
-                            offerShareDownload(outcome, file.name);
+                            offerShareDownload(outcome, name);
                         },
                         Err: (failure) => {
                             if (!active.signal.aborted) this.downloadError = failure.message;
@@ -89,6 +124,10 @@ export class PublicShareViewer {
                 this.downloading = '';
             }
         }
+    }
+
+    cancel() {
+        this.downloadRequest?.abort();
     }
 
     dispose() {
