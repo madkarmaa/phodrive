@@ -29,10 +29,12 @@
 
     async function moveHere(event: SubmitEvent) {
         event.preventDefault();
+        // Removing a focused Noph field fires blur during Svelte's teardown, which throws.
+        dock?.focus({ preventScroll: true });
         await locations.move(newFolder ?? '');
-        if (locations.moving) return;
         await tick();
-        onclose(true);
+        if (!locations.moving) onclose(true);
+        else if (document.activeElement === dock) newFolderInput?.focus();
     }
 </script>
 
