@@ -1,5 +1,6 @@
 import {
     fileKey,
+    movedFolder,
     ownerKey,
     type FileGroup,
     type UploadedChunk
@@ -82,6 +83,26 @@ export function withFileLocations(
         const items = chunksByAccount.get(accountId);
         if (items) chunksByAccount.set(accountId, apply(items));
     }
+    return apply(chunks);
+}
+
+/** Follow a folder move that the server has applied, in Trash as well. */
+export function withMovedFolder(
+    chunksByAccount: Map<string, UploadedChunk[]>,
+    chunks: readonly UploadedChunk[],
+    from: string,
+    to: string
+): UploadedChunk[] {
+    const apply = (items: readonly UploadedChunk[]) =>
+        items.map((chunk) => {
+            if (chunk.chunkIndex !== 0) return chunk;
+            const folder = movedFolder(chunk.displayFolder ?? chunk.folder ?? '', from, to);
+
+            return folder === null ? chunk : { ...chunk, displayFolder: folder };
+        });
+
+    for (const [owner, items] of chunksByAccount) chunksByAccount.set(owner, apply(items));
+
     return apply(chunks);
 }
 

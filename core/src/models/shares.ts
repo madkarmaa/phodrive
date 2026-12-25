@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FileNameSchema, FolderPathSchema, Sha256HexSchema } from './files';
+import { FileNameSchema, FolderPathSchema, LibraryContextSchema, Sha256HexSchema } from './files';
 
 export const ShareKindSchema = z.enum(['file', 'folder']);
 export const ShareStatusSchema = z.enum(['active', 'revoked']);
@@ -46,15 +46,10 @@ export const ShareResponseSchema = z.object({
     share: ShareSummarySchema
 });
 
-const ShareContextSchema = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('account'), id: z.string().min(1) }),
-    z.object({ kind: z.literal('group'), id: z.string().min(1) })
-]);
-
 const ShareBaseSchema = z.object({
     requestKey: z.uuid(),
     name: z.string().trim().min(1).max(200),
-    context: ShareContextSchema
+    context: LibraryContextSchema
 });
 
 export const FileShareRequestSchema = ShareBaseSchema.extend({

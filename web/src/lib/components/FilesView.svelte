@@ -34,7 +34,8 @@
 
     let { drive, share, working, uploadDisabled, onupload }: Props = $props();
 
-    const { library, settings, context, locations, preview } = $derived(drive);
+    const { library, settings, context, locations, folders, preview } = $derived(drive);
+    const mover = $derived([locations, folders].find((controls) => controls.moving));
     setContext(FILE_LOCATION_CONTROLS, () => locations);
     let moveButton = $state<HTMLElement>();
     let filesHeading = $state<HTMLHeadingElement>();
@@ -92,7 +93,7 @@
         <LayoutToggle bind:layout={settings.fileLayout} />
     </div>
 
-    {#if locations.selected.length && !locations.moving}
+    {#if locations.selected.length && !mover}
         <SelectionBar selection={locations} onclosed={() => focusIfLost(filesHeading)}>
             <Button
                 variant="text"
@@ -108,7 +109,10 @@
                 size="s"
                 disabled={locations.disabled}
                 bind:element={moveButton}
-                onclick={() => locations.startMove()}
+                onclick={() => {
+                    folders.closeRename();
+                    locations.startMove();
+                }}
             >
                 {#snippet start()}<IconMove aria-hidden="true" />{/snippet}
                 Move…
@@ -117,7 +121,7 @@
                 variant="text"
                 size="s"
                 disabled={locations.disabled}
-                onclick={() => drive.requestDelete(...locations.selected)}
+                onclick={() => drive.deletion.request(locations.selected)}
             >
                 {#snippet start()}<IconDelete aria-hidden="true" />{/snippet}
                 Delete
@@ -131,13 +135,13 @@
             bind:sort={settings.fileSort}
         />
     {/if}
-    <div class="min-w-0 flex-1" class:moving={locations.moving}>
+    <div class="min-w-0 flex-1" class:moving={!!mover}>
         <FileDrop
             disabled={disabled ||
                 uploadDisabled ||
-                drive.confirmOpen ||
+                drive.deletion.open ||
                 drive.accountMenuOpen ||
-                locations.moving}
+                !!mover}
             {destination}
             {onupload}
         >
@@ -154,14 +158,15 @@
                 {disabled}
                 {foldersDisabled}
                 action={drive.fileAction}
-                onopen={locations.moving ? undefined : (item) => preview.open(item)}
+                onopen={mover ? undefined : (item) => preview.open(item)}
                 onopenfolder={(path) => library.openFolder(path)}
                 ondownload={download}
                 onshare={share ? (item) => share.requestFile(item) : undefined}
-                onsharefolder={share && !locations.moving
-                    ? (path) => share.requestFolder(path)
-                    : undefined}
-                ondelete={(item) => drive.requestDelete(item)}
+                onsharefolder={share ? (path) => share.requestFolder(path) : undefined}
+                folderLocations={folders}
+                moving={!!mover}
+                onfolderrenamed={() => focusIfLost(filesHeading)}
+                ondelete={(item) => drive.deletion.request([item])}
                 onrestoretrashed={(item) => {
                     if (item.trashedChunks?.length)
                         void drive.actOnFile(
@@ -175,9 +180,9 @@
             />
         </FileDrop>
     </div>
-    {#if locations.moving}
+    {#if mover}
         <MoveDock
-            {locations}
+            {mover}
             onclose={(moved) => (moved ? filesHeading : (moveButton ?? filesHeading))?.focus()}
         />
     {/if}
@@ -191,7 +196,7 @@
         {disabled}
         ondownload={download}
         onshare={share ? (item) => share.requestFile(item) : undefined}
-        ondelete={(item) => drive.requestDelete(item)}
+        ondelete={(item) => drive.deletion.request([item])}
         onclosed={() => focusIfLost(filesHeading)}
     />
 {/if}

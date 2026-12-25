@@ -11,6 +11,7 @@ import {
 import { apiJson } from '@madkarmaa/phodrive-core/browser/api';
 import { schemaResult } from '@madkarmaa/phodrive-core/validation';
 import type { DriveContext } from '#browser/drive/context.svelte';
+import type { MoveControls } from '#browser/drive/folder-locations.svelte';
 import type { DriveLibrary } from '#browser/drive/library.svelte';
 import { plural } from '#lib/text';
 
@@ -24,7 +25,7 @@ function selectionKey(file: FileGroup) {
     return fileKey(file) + ':' + (firstChunk(file)?.mediaKey ?? '');
 }
 
-export class DriveFileLocations {
+export class DriveFileLocations implements MoveControls {
     private readonly keys = new SvelteSet<string>();
     readonly selected = $derived.by(() =>
         this.source().filter((file) => this.keys.has(selectionKey(file)))
@@ -39,6 +40,7 @@ export class DriveFileLocations {
     /** Move mode: the files view picks the destination, which is the folder it shows. */
     moving = $state(false);
     error = $state('');
+    readonly moveLabel = $derived(`Moving ${plural(this.selected.length, 'file')}`);
     readonly movesHere = $derived(
         this.selected.some((file) => file.folder !== this.library.folder)
     );

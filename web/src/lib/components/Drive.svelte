@@ -71,10 +71,10 @@
     class="grid min-h-screen grid-cols-[256px_minmax(0,1fr)] grid-rows-[64px_minmax(calc(100vh-64px),auto)] max-[800px]:grid-cols-1 max-[800px]:grid-rows-[72px_minmax(calc(100vh-72px),auto)]"
 >
     <ConfirmDialog
-        bind:open={drive.confirmOpen}
-        targets={drive.confirmTargets}
-        permanent={drive.confirmPermanent}
-        onconfirm={() => drive.confirmAction()}
+        bind:open={drive.deletion.open}
+        targets={drive.deletion.targets}
+        permanent={drive.deletion.permanent}
+        onconfirm={() => drive.deletion.confirm()}
     />
 
     <ShareDialog

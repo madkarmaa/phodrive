@@ -1,13 +1,10 @@
 <script lang="ts">
     import { Button, TextField } from 'noph-ui';
     import { onMount, tick } from 'svelte';
-    import type { DriveFileLocations } from '#browser/drive/file-locations.svelte';
+    import type { MoveControls } from '#browser/drive/folder-locations.svelte';
 
     /** Bottom bar for move mode: the folder open in the files view is the destination. */
-    let {
-        locations,
-        onclose
-    }: { locations: DriveFileLocations; onclose: (moved: boolean) => void } = $props();
+    let { mover, onclose }: { mover: MoveControls; onclose: (moved: boolean) => void } = $props();
     let dock = $state<HTMLFormElement>();
     let newFolder = $state<string | null>(null);
     let newFolderInput = $state<HTMLInputElement | HTMLTextAreaElement>();
@@ -22,18 +19,20 @@
     }
 
     async function closeMove() {
-        locations.closeMove();
+        mover.closeMove();
         await tick();
         onclose(false);
     }
 
     async function moveHere(event: SubmitEvent) {
         event.preventDefault();
+        // A finished move takes the prop away before this function ends.
+        const controls = mover;
         // Removing a focused Noph field fires blur during Svelte's teardown, which throws.
         dock?.focus({ preventScroll: true });
-        await locations.move(newFolder ?? '');
+        await controls.move(newFolder ?? '');
         await tick();
-        if (!locations.moving) onclose(true);
+        if (!controls.moving) onclose(true);
         else if (document.activeElement === dock) newFolderInput?.focus();
     }
 </script>
@@ -42,22 +41,19 @@
     bind:this={dock}
     tabindex="-1"
     class="move-dock sticky bottom-0 z-10 mt-4 flex flex-wrap items-center gap-2 border-t border-border bg-panel py-3"
-    aria-label="Move files"
+    aria-label="Move"
     onsubmit={moveHere}
 >
-    <span class="mr-auto text-sm font-medium" role="status">
-        Moving {locations.selected.length}
-        {locations.selected.length === 1 ? 'file' : 'files'}
-    </span>
-    {#if locations.error}
-        <span role="alert" class="basis-full text-xs text-error">{locations.error}</span>
+    <span class="mr-auto text-sm font-medium" role="status">{mover.moveLabel}</span>
+    {#if mover.error}
+        <span role="alert" class="basis-full text-xs text-error">{mover.error}</span>
     {/if}
     {#if newFolder === null}
         <Button
             type="button"
             variant="text"
             size="s"
-            disabled={locations.disabled}
+            disabled={mover.disabled}
             onclick={startNewFolder}>New folder</Button
         >
     {:else}
@@ -65,19 +61,18 @@
             label="New folder"
             bind:value={newFolder}
             bind:inputElement={newFolderInput}
-            disabled={locations.saving}
+            disabled={mover.saving}
         />
     {/if}
-    <Button type="button" variant="text" size="s" disabled={locations.saving} onclick={closeMove}
+    <Button type="button" variant="text" size="s" disabled={mover.saving} onclick={closeMove}
         >Cancel</Button
     >
     <Button
         type="submit"
         variant="filled"
         size="s"
-        disabled={locations.disabled ||
-            (newFolder === null ? !locations.movesHere : !newFolder.trim())}
+        disabled={mover.disabled || (newFolder === null ? !mover.movesHere : !newFolder.trim())}
     >
-        {locations.saving ? 'Moving…' : newFolder === null ? 'Move here' : 'Move into folder'}
+        {mover.saving ? 'Moving…' : newFolder === null ? 'Move here' : 'Move into folder'}
     </Button>
 </form>

@@ -1,8 +1,12 @@
-import { FileLocationsRequestSchema } from '@madkarmaa/phodrive-core/models';
+import {
+    FileLocationsRequestSchema,
+    FolderMoveRequestSchema
+} from '@madkarmaa/phodrive-core/models';
 import { Hono } from 'hono';
 import { errorResponse, jsonResponse, readJsonRequest } from '../api';
 import type { ServerContext } from '../context';
 import { saveFileLocations } from '../file-location-writes';
+import { moveFolder } from '../folder-moves';
 import { requireGoogleAccount, requireUser, type ApiEnv } from '../middleware';
 
 export function fileLocationRoutes(context: ServerContext) {
@@ -26,5 +30,13 @@ export function fileLocationRoutes(context: ServerContext) {
                 .andThenAsync(({ files }) => saveFileLocations(context.db, scope, files))
                 .match({ Ok: () => jsonResponse({ updated: true }), Err: errorResponse });
         }
+    );
+}
+
+export function folderRoutes(context: ServerContext) {
+    return new Hono<ApiEnv>().patch('/', requireUser(context), (c) =>
+        readJsonRequest(c.req.raw, FolderMoveRequestSchema, 'Invalid folder.')
+            .andThenAsync((input) => moveFolder(context.db, c.get('user').id, input))
+            .match({ Ok: () => jsonResponse({ updated: true }), Err: errorResponse })
     );
 }

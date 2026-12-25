@@ -81,6 +81,18 @@ export const GroupMoveRequestSchema = z.object({
         })
 });
 
+/** The library an action applies to: one Google account, or every account in a group. */
+export const LibraryContextSchema = z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('account'), id: z.string().min(1) }),
+    z.object({ kind: z.literal('group'), id: z.string().min(1) })
+]);
+
+/** Renaming a folder is a move too: both give the folder a new path. */
+export const FolderMoveRequestSchema = z
+    .object({ context: LibraryContextSchema, from: FolderPathSchema, to: FolderPathSchema })
+    .refine(({ from, to }) => to !== from && !to.startsWith(`${from}/`));
+
+export type FolderMoveRequest = z.infer<typeof FolderMoveRequestSchema>;
 export type FileLocationEdit = z.infer<typeof FileLocationEditSchema>;
 export type AccountFileLocationEdit = FileLocationEdit & { accountId: string };
 export type GroupMoveRequest = z.infer<typeof GroupMoveRequestSchema>;

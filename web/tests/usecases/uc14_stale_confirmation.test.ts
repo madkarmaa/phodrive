@@ -87,7 +87,7 @@ test('refresh removing a chunk invalidates the stale file confirmation', async (
         originalName: undefined
     };
     drive.library.chunks = [chunkZero, chunkOne];
-    drive.confirmTargets = [
+    drive.deletion.targets = [
         {
             email: FIRST,
             fileHash: HASH_A,
@@ -100,11 +100,11 @@ test('refresh removing a chunk invalidates the stale file confirmation', async (
             complete: true
         }
     ];
-    drive.confirmOpen = true;
+    drive.deletion.open = true;
     await drive.library.refresh();
 
     expect(load).toHaveBeenCalled();
-    drive.confirmAction();
+    drive.deletion.confirm();
     await Promise.resolve();
 
     expect(deletion).not.toHaveBeenCalled();

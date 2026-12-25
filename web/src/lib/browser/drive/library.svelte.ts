@@ -16,6 +16,7 @@ import {
 import { readLibraryPage, readLibrarySnapshot } from '@madkarmaa/phodrive-core/browser/library';
 import {
     withFileLocations,
+    withMovedFolder,
     withTrashState,
     withoutChunk,
     withUploadedChunks
@@ -49,6 +50,8 @@ export class DriveLibrary {
     modifiedDays = $state('');
     folder = $state('');
     loadFailed = $state(false);
+    /** Some files are missing here: more pages exist, or an account in the group failed to load. */
+    incomplete = $state(false);
 
     private libraryRequest = 0;
     private readonly cursors = new Map<string, AccountCursor>();
@@ -209,6 +212,11 @@ export class DriveLibrary {
         this.navigation.settle(this.hasMore);
     }
 
+    applyFolderMove(from: string, to: string) {
+        this.chunks = withMovedFolder(this.chunksByAccount, this.chunks, from, to);
+        this.navigation.settle(this.hasMore);
+    }
+
     removeChunk(file: FileGroup, removed: { mediaKey: string; sha1: string }) {
         const key = ownerKey(file);
         const existing = this.chunksByAccount.get(key);
@@ -252,6 +260,7 @@ export class DriveLibrary {
         this.chunks = flattenChunks(this.chunksByAccount);
         this.hasMore = libraryHasMore(this.cursors);
         this.loadFailed = failures.length > 0 && successes === 0;
+        this.incomplete = this.hasMore || failures.length > 0;
         this.loading = false;
 
         const message =

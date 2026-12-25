@@ -111,6 +111,11 @@ export function childFolders(
     return [...entries.values()].sort((first, second) => first.name.localeCompare(second.name));
 }
 
+/** The new path of a folder once `from` has become `to`, or null when the move leaves it alone. */
+export function movedFolder(folder: string, from: string, to: string): string | null {
+    return folder === from || folder.startsWith(`${from}/`) ? to + folder.slice(from.length) : null;
+}
+
 export function folderTrail(path: string): FolderCrumb[] {
     if (!path) return [];
 

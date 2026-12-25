@@ -73,9 +73,9 @@ test('a partly failed bulk delete keeps going and retries only the chunks that a
     );
     drive.locations.selectAll(drive.library.files, true);
 
-    drive.requestDelete(...drive.locations.selected);
+    drive.deletion.request(drive.locations.selected);
     expect(bodies).toHaveLength(0);
-    drive.confirmAction();
+    drive.deletion.confirm();
     expect(drive.working).toBe(true);
     await settled(drive);
 
@@ -174,9 +174,9 @@ test('Trash has its own selection, and permanent deletion needs unchanged files'
     expect(drive.locations.selected).toEqual([]);
 
     const [target, other] = drive.trashSelection.selected;
-    drive.requestDeleteForever(target, other);
+    drive.deletion.request([target, other], true);
     drive.library.removeChunk(target, target.chunks[1]);
-    drive.confirmAction();
+    drive.deletion.confirm();
     expect(bodies).toHaveLength(0);
     expect(drive.feedbackMessage).toContain('The file changed');
 

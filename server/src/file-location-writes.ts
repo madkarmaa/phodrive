@@ -16,21 +16,47 @@ const FILE_NOT_FOUND = {
     status: 404
 } as const;
 
+export const FOLDER_NOT_FOUND = {
+    code: 'FOLDER_NOT_FOUND',
+    message: 'This folder could not be found. Refresh and try again.',
+    status: 404
+} as const;
+export const FOLDER_EXISTS = {
+    code: 'FOLDER_EXISTS',
+    message: 'A folder with this name already exists there. It may only hold files in Trash.',
+    status: 409
+} as const;
+export const FOLDER_PATH_TOO_LONG = {
+    code: 'INVALID_FOLDER_PATH',
+    message: 'A subfolder path would become too long.',
+    status: 400
+} as const;
+
 type LocationScope = { userId: string; googleAccountId: string; googleAccountEmail: string };
-type LocationError =
+export type LocationError =
     | typeof FILE_NOT_FOUND
+    | typeof FOLDER_NOT_FOUND
+    | typeof FOLDER_EXISTS
+    | typeof FOLDER_PATH_TOO_LONG
+    | typeof AUTH_ERRORS.GOOGLE_ACCOUNT_NOT_FOUND
     | typeof SERVER_ERRORS.FILE_LOCATION_UNAVAILABLE
     | typeof AUTH_ERRORS.GROUP_MEMBER_INVALID;
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 type LocationWrite = AccountFileLocationEdit & { googleAccountEmail: string };
 
-function commitLocations(
+/** Write locations one user action at a time, or a slower one could undo a move saved meanwhile. */
+export function commitLocations(
     db: Database,
+    userId: string,
     write: (tx: Transaction) => Promise<Result<void, LocationError>>
 ) {
     return Ok(undefined).andThenAsync(async (): Promise<Result<void, LocationError>> => {
         try {
-            return await db.transaction(write);
+            return await db.transaction(async (tx) => {
+                await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`);
+
+                return write(tx);
+            });
         } catch {
             return Err(SERVER_ERRORS.FILE_LOCATION_UNAVAILABLE);
         }
@@ -114,7 +140,7 @@ export function saveFileLocations(
         accountId: googleAccountId,
         googleAccountEmail
     }));
-    return commitLocations(db, (tx) => updateLocations(tx, userId, scoped));
+    return commitLocations(db, userId, (tx) => updateLocations(tx, userId, scoped));
 }
 
 /** Keep membership stable until every file has been checked and the move commits. */
@@ -124,7 +150,7 @@ export function moveGroupFiles(
     groupId: string,
     { folder, files }: GroupMoveRequest
 ) {
-    return commitLocations(db, async (tx) => {
+    return commitLocations(db, userId, async (tx) => {
         const accounts = await tx
             .select({ id: googleAccount.id, email: googleAccount.email })
             .from(googleAccountGroupMember)

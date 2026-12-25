@@ -15,8 +15,10 @@ import {
     type DriveContextSelection
 } from '#browser/storage';
 import type { UploadJob } from '#browser/files';
-import { confirmedFile, runFileAction } from '#browser/drive/file-actions';
+import { runFileAction } from '#browser/drive/file-actions';
+import { DriveDeletion } from '#browser/drive/deletion.svelte';
 import { DriveFileLocations } from '#browser/drive/file-locations.svelte';
+import { DriveFolderLocations } from '#browser/drive/folder-locations.svelte';
 import { DriveLibrary } from '#browser/drive/library.svelte';
 import { DrivePreview } from '#browser/drive/preview.svelte';
 import { DriveSettings } from '#browser/drive/settings.svelte';
@@ -32,15 +34,14 @@ export class DriveController {
     feedbackMessage = $state('');
     fileAction = $state<FileAction | null>(null);
     accountMenuOpen = $state(false);
-    confirmOpen = $state(false);
-    confirmTargets = $state<readonly FileGroup[]>([]);
-    confirmPermanent = $state(false);
 
     readonly context: DriveContextState;
     readonly library: DriveLibrary;
     readonly locations: DriveFileLocations;
+    readonly folders: DriveFolderLocations;
     readonly trashSelection: DriveFileLocations;
     readonly transfers: DriveTransfers;
+    readonly deletion: DriveDeletion;
     readonly preview: DrivePreview;
     readonly settings: DriveSettings;
     readonly account: DriveAccount;
@@ -66,7 +67,13 @@ export class DriveController {
 
         this.locations = new DriveFileLocations(
             this.library,
-            () => this.working || this.context.loading,
+            () => this.working || this.context.loading || this.folders.moving,
+            () => this.context.current,
+            feedback
+        );
+        this.folders = new DriveFolderLocations(
+            this.library,
+            () => this.working || this.context.loading || this.locations.moving,
             () => this.context.current,
             feedback
         );
@@ -81,6 +88,15 @@ export class DriveController {
         this.transfers = new DriveTransfers(
             { library: this.library, processing },
             () => this.working || this.library.loading || this.context.loading
+        );
+        this.deletion = new DriveDeletion(
+            this.library,
+            () => this.working || this.library.loading,
+            (files, action) => {
+                if (files.length === 1) void this.actOnFile(files[0], action);
+                else this.actOnFiles(files, action);
+            },
+            feedback
         );
         this.account = new DriveAccount(this.library, () => !this.working, feedback);
         this.uploads = new DriveUploads(
@@ -105,7 +121,8 @@ export class DriveController {
             this.uploads.running ||
             this.transfers.running ||
             this.fileAction !== null ||
-            this.locations.saving
+            this.locations.saving ||
+            this.folders.saving
         );
     }
 
@@ -178,10 +195,7 @@ export class DriveController {
             return;
         }
 
-        this.locations.reset();
-        this.trashSelection.reset();
-        this.library.reset();
-        await this.library.load();
+        await this.reloadLibrary();
     }
 
     /** Reload accounts, groups, and the library after Settings changes; skipped during file work. */
@@ -189,7 +203,12 @@ export class DriveController {
         if (this.working) return;
 
         await this.context.load();
+        await this.reloadLibrary();
+    }
+
+    private async reloadLibrary() {
         this.locations.reset();
+        this.folders.close();
         this.trashSelection.reset();
         this.library.reset();
         await this.library.load();
@@ -203,43 +222,6 @@ export class DriveController {
         this.locations.clearSelection();
         this.trashSelection.clearSelection();
         void this.transfers.start(files, action);
-    }
-
-    requestDelete(...items: FileGroup[]) {
-        this.confirmPermanent = false;
-        this.confirmTargets = items;
-        this.confirmOpen = true;
-    }
-
-    requestDeleteForever(...items: FileGroup[]) {
-        this.confirmPermanent = true;
-        this.confirmTargets = items;
-        this.confirmOpen = true;
-    }
-
-    confirmAction() {
-        const items = this.confirmTargets;
-        const permanent = this.confirmPermanent;
-        this.confirmOpen = false;
-        this.confirmTargets = [];
-        this.confirmPermanent = false;
-        if (!items.length) return;
-        if (this.working || this.library.loading) {
-            this.feedbackMessage = 'Files are refreshing. Try again in a moment.';
-
-            return;
-        }
-
-        const current = items.flatMap((item) => confirmedFile(this.library, item, permanent) ?? []);
-        if (current.length !== items.length) {
-            this.feedbackMessage = 'The file changed. Review its current chunks before continuing.';
-
-            return;
-        }
-
-        const action = permanent ? FileActionKind.DeleteForever : FileActionKind.Delete;
-        if (current.length === 1) void this.actOnFile(current[0], action);
-        else this.actOnFiles(current, action);
     }
 
     async actOnFile(item: FileGroup, action: FileActionKind) {

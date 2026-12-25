@@ -138,9 +138,9 @@ test('permanent delete confirmation acts on the Trash copy', async () => {
     });
     const file = drive.library.trashFiles[0]!;
 
-    drive.requestDeleteForever(file);
-    expect(drive.confirmPermanent).toBe(true);
-    drive.confirmAction();
+    drive.deletion.request([file], true);
+    expect(drive.deletion.permanent).toBe(true);
+    drive.deletion.confirm();
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     await vi.waitFor(() => expect(drive.working).toBe(false));

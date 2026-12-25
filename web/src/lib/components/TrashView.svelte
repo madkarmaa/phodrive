@@ -56,7 +56,7 @@
                     variant="text"
                     size="s"
                     disabled={trashSelection.disabled}
-                    onclick={() => drive.requestDeleteForever(...trashSelection.selected)}
+                    onclick={() => drive.deletion.request(trashSelection.selected, true)}
                 >
                     {#snippet start()}<IconDeleteForever aria-hidden="true" />{/snippet}
                     Delete forever
@@ -90,7 +90,7 @@
             onrestore={(item) => {
                 void drive.actOnFile(item, FileActionKind.Restore);
             }}
-            ondeleteforever={(item) => drive.requestDeleteForever(item)}
+            ondeleteforever={(item) => drive.deletion.request([item], true)}
         />
     {/if}
 

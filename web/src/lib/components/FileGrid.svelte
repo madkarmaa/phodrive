@@ -5,6 +5,7 @@
     import FileCardGrid from '#components/FileCardGrid.svelte';
     import FileGridStatus from '#components/FileGridStatus.svelte';
     import FileList from '#components/FileList.svelte';
+    import type { DriveFolderLocations } from '#browser/drive/folder-locations.svelte';
     import FolderTiles from '#components/FolderTiles.svelte';
 
     interface Props {
@@ -19,6 +20,10 @@
         hasMore: boolean;
         disabled: boolean;
         foldersDisabled?: boolean;
+        folderLocations: DriveFolderLocations;
+        /** Folders are only there to pick a destination. */
+        moving: boolean;
+        onfolderrenamed: () => void;
         action: FileAction | null;
         onopen?: (item: FileGroup) => void;
         ondownload: (item: FileGroup) => void;
@@ -42,6 +47,9 @@
         hasMore,
         disabled,
         foldersDisabled = false,
+        folderLocations,
+        moving,
+        onfolderrenamed,
         action,
         onopen,
         ondownload,
@@ -60,6 +68,9 @@
         disabled={foldersDisabled}
         onopen={(path) => onopenfolder?.(path)}
         onshare={onsharefolder}
+        onrenamed={onfolderrenamed}
+        locations={folderLocations}
+        {moving}
     />
 
     {#if !files.length && !folders.length}
