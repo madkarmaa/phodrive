@@ -7,7 +7,13 @@
         type DriveFileLocations
     } from '#browser/drive/file-locations.svelte';
 
-    let { file, heading = false }: { file: FileGroup; heading?: boolean } = $props();
+    interface Props {
+        file: FileGroup;
+        heading?: boolean;
+        onopen?: (file: FileGroup) => void;
+    }
+
+    let { file, heading = false, onopen }: Props = $props();
     const readLocations = getContext<(() => DriveFileLocations) | undefined>(
         FILE_LOCATION_CONTROLS
     );
@@ -81,6 +87,16 @@
         bind:this={label}
         tabindex="-1"
         class="m-0 block min-w-0 flex-1 truncate text-sm font-medium"
-        title={file.name}>{file.name}</svelte:element
+        title={file.name}
     >
+        {#if onopen}
+            <button
+                type="button"
+                class="max-w-full truncate rounded text-left hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                onclick={() => onopen(file)}>{file.name}</button
+            >
+        {:else}
+            {file.name}
+        {/if}
+    </svelte:element>
 {/if}

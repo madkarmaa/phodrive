@@ -18,6 +18,7 @@ import type { UploadJob } from '#browser/files';
 import { confirmedFile, runFileAction } from '#browser/drive/file-actions';
 import { DriveFileLocations } from '#browser/drive/file-locations.svelte';
 import { DriveLibrary } from '#browser/drive/library.svelte';
+import { DrivePreview } from '#browser/drive/preview.svelte';
 import { DriveSettings } from '#browser/drive/settings.svelte';
 import { DriveTransfers } from '#browser/drive/transfers.svelte';
 import { DriveUploads } from '#browser/drive/uploads.svelte';
@@ -40,6 +41,7 @@ export class DriveController {
     readonly locations: DriveFileLocations;
     readonly trashSelection: DriveFileLocations;
     readonly transfers: DriveTransfers;
+    readonly preview: DrivePreview;
     readonly settings: DriveSettings;
     readonly account: DriveAccount;
     private readonly uploads: DriveUploads;
@@ -75,6 +77,7 @@ export class DriveController {
             feedback,
             () => this.library.trashVisible
         );
+        this.preview = new DrivePreview(() => this.library.visibleFiles, processing);
         this.transfers = new DriveTransfers(
             { library: this.library, processing },
             () => this.working || this.library.loading || this.context.loading

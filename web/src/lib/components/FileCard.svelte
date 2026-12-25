@@ -14,20 +14,29 @@
         item: FileGroup;
         disabled: boolean;
         working: FileActionKind | null;
+        onopen?: (item: FileGroup) => void;
         ondownload: (item: FileGroup) => void;
         onshare?: (item: FileGroup) => void;
         ondelete: (item: FileGroup) => void;
         onrestoretrashed?: (item: FileGroup) => void;
     }
 
-    let { item, disabled, working, ondownload, onshare, ondelete, onrestoretrashed }: Props =
-        $props();
+    let {
+        item,
+        disabled,
+        working,
+        onopen,
+        ondownload,
+        onshare,
+        ondelete,
+        onrestoretrashed
+    }: Props = $props();
 </script>
 
 <Card type="text" variant="filled" class="file-card">
     <div class="flex min-h-12 min-w-0 items-center gap-3 px-3 py-2">
         <IconDescription aria-hidden="true" class="size-5 shrink-0 text-primary" />
-        <EditableFileName file={item} heading />
+        <EditableFileName file={item} heading {onopen} />
         <FileSelect file={item} />
     </div>
 

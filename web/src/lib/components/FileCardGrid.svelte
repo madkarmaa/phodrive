@@ -9,14 +9,23 @@
         files: FileGroup[];
         disabled: boolean;
         action: FileAction | null;
+        onopen?: (item: FileGroup) => void;
         ondownload: (item: FileGroup) => void;
         onshare?: (item: FileGroup) => void;
         ondelete: (item: FileGroup) => void;
         onrestoretrashed?: (item: FileGroup) => void;
     }
 
-    let { files, disabled, action, ondownload, onshare, ondelete, onrestoretrashed }: Props =
-        $props();
+    let {
+        files,
+        disabled,
+        action,
+        onopen,
+        ondownload,
+        onshare,
+        ondelete,
+        onrestoretrashed
+    }: Props = $props();
 
     const flipDuration = $derived(prefersReducedMotion.current ? 0 : 180);
     const fadeDuration = $derived(prefersReducedMotion.current ? 0 : 150);
@@ -33,6 +42,7 @@
                 {item}
                 {disabled}
                 working={action?.fileId === item.fileId ? action.kind : null}
+                {onopen}
                 {ondownload}
                 {onshare}
                 {ondelete}

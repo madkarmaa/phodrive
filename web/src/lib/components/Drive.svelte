@@ -109,7 +109,9 @@
         bind:accountButton
     />
 
-    <ErrorFeedback bind:message={drive.feedbackMessage} />
+    {#if !drive.preview.file}
+        <ErrorFeedback bind:message={drive.feedbackMessage} />
+    {/if}
 
     <AccountMenu
         bind:open={drive.accountMenuOpen}

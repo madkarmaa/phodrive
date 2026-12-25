@@ -26,6 +26,7 @@
         showFolder?: boolean;
         showOwner?: boolean;
         trash?: boolean;
+        onopen?: (item: FileGroup) => void;
         ondownload?: (item: FileGroup) => void;
         onshare?: (item: FileGroup) => void;
         ondelete?: (item: FileGroup) => void;
@@ -43,6 +44,7 @@
         showFolder = false,
         showOwner = false,
         trash = false,
+        onopen,
         ondownload,
         onshare,
         ondelete,
@@ -104,7 +106,7 @@
                     <div class="file-name">
                         <IconDescription aria-hidden="true" class="size-5 shrink-0 text-primary" />
                         <div class="min-w-0 flex-1">
-                            <EditableFileName file={item} />
+                            <EditableFileName file={item} {onopen} />
                             {#if showFolder && item.folder}
                                 <span class="block truncate text-xs text-muted" title={item.folder}
                                     >{item.folder}</span

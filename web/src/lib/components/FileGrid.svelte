@@ -20,6 +20,7 @@
         disabled: boolean;
         foldersDisabled?: boolean;
         action: FileAction | null;
+        onopen?: (item: FileGroup) => void;
         ondownload: (item: FileGroup) => void;
         onshare?: (item: FileGroup) => void;
         ondelete: (item: FileGroup) => void;
@@ -42,6 +43,7 @@
         disabled,
         foldersDisabled = false,
         action,
+        onopen,
         ondownload,
         onshare,
         ondelete,
@@ -69,6 +71,7 @@
             {disabled}
             {action}
             showFolder={filtered}
+            {onopen}
             {ondownload}
             {onshare}
             {ondelete}
@@ -79,6 +82,7 @@
             {files}
             {disabled}
             {action}
+            {onopen}
             {ondownload}
             {onshare}
             {ondelete}
