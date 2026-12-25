@@ -87,17 +87,19 @@ test('refresh removing a chunk invalidates the stale file confirmation', async (
         originalName: undefined
     };
     drive.library.chunks = [chunkZero, chunkOne];
-    drive.confirmTarget = {
-        email: FIRST,
-        fileHash: HASH_A,
-        fileId: HASH_A,
-        folder: '',
-        name: 'alpha.bmp',
-        at: 1,
-        chunkCount: 2,
-        chunks: [chunkZero, chunkOne],
-        complete: true
-    };
+    drive.confirmTargets = [
+        {
+            email: FIRST,
+            fileHash: HASH_A,
+            fileId: HASH_A,
+            folder: '',
+            name: 'alpha.bmp',
+            at: 1,
+            chunkCount: 2,
+            chunks: [chunkZero, chunkOne],
+            complete: true
+        }
+    ];
     drive.confirmOpen = true;
     await drive.library.refresh();
 

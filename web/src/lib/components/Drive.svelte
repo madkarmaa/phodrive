@@ -11,6 +11,7 @@
     import AccountMenu from '#components/AccountMenu.svelte';
     import ConfirmDialog from '#components/ConfirmDialog.svelte';
     import UploadSidebar from '#components/UploadSidebar.svelte';
+    import TransferPanel from '#components/TransferPanel.svelte';
     import UploadPanel from '#components/UploadPanel.svelte';
     import FilesView from '#components/FilesView.svelte';
     import TrashView from '#components/TrashView.svelte';
@@ -71,7 +72,7 @@
 >
     <ConfirmDialog
         bind:open={drive.confirmOpen}
-        target={drive.confirmTarget}
+        targets={drive.confirmTargets}
         permanent={drive.confirmPermanent}
         onconfirm={() => drive.confirmAction()}
     />
@@ -174,6 +175,11 @@
         {/if}
     </main>
 </div>
+
+<TransferPanel
+    transfers={drive.transfers}
+    retryDisabled={actionsDisabled || drive.library.loading || drive.context.loading}
+/>
 
 <UploadPanel
     bind:open={drive.uploadPanelOpen}

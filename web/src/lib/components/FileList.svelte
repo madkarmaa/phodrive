@@ -2,7 +2,12 @@
     import prettyBytes from 'pretty-bytes';
     import { Button } from 'noph-ui';
     import { FileSort } from '@madkarmaa/phodrive-core/models';
-    import { fileKey, type FileGroup, type FileAction } from '@madkarmaa/phodrive-core/files';
+    import {
+        fileBytes,
+        fileKey,
+        type FileGroup,
+        type FileAction
+    } from '@madkarmaa/phodrive-core/files';
     import LocalizedDate from '#components/LocalizedDate.svelte';
     import FileActions from '#components/FileActions.svelte';
     import EditableFileName from '#components/EditableFileName.svelte';
@@ -60,10 +65,6 @@
     /** Sort by a column in its first order, or flip it when it is already sorted that way. */
     function sortBy(first: FileSort, flipped: FileSort) {
         sort = sort === first ? flipped : first;
-    }
-
-    function totalSize(item: FileGroup) {
-        return prettyBytes(item.chunks.reduce((sum, chunk) => sum + chunk.size, 0));
     }
 </script>
 
@@ -146,7 +147,7 @@
                 <td class="date-column"><LocalizedDate timestamp={item.at} /></td>
                 <td class="size-column">
                     {#if item.complete}
-                        {totalSize(item)}
+                        {prettyBytes(fileBytes(item))}
                     {:else}<span aria-label="File size unavailable until all chunks are loaded"
                             >—</span
                         >{/if}

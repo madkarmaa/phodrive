@@ -20,6 +20,11 @@ export class ChunkVerifier {
         private readonly parts: Uint8Array<ArrayBuffer>[]
     ) {}
 
+    /** Original file bytes received, without the BMP prefix and padding. */
+    get payloadReceived(): number {
+        return Math.min(Math.max(0, this.offset - this.prefix.length), this.payloadSize);
+    }
+
     accept(block: Uint8Array): Result<void, ApplicationError> {
         const start = this.offset;
         const end = start + block.length;

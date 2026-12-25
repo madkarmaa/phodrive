@@ -1,5 +1,8 @@
+import type { DownloadControls } from '@madkarmaa/phodrive-core/browser/download';
+import type { ApplicationError } from '@madkarmaa/phodrive-core/errors';
 import { FileActionKind, type ProcessingMode } from '@madkarmaa/phodrive-core/models';
 import { fileKey, type FileGroup } from '@madkarmaa/phodrive-core/files';
+import type { AsyncResult } from 'results-ts';
 import { unchangedFile } from './chunks';
 import { deleteForeverFile, downloadAndSave, restoreFile, trashFile } from './actions';
 import type { DriveLibrary } from './library.svelte';
@@ -21,31 +24,21 @@ export function confirmedFile(
     return unchangedFile(current, item) ? current : null;
 }
 
-/** Run one file action and return its user-facing failure message, if any. */
-export async function performFileAction(
+/** Run one file action. The signal cancels it, and only downloads report progress. */
+export function runFileAction(
     item: FileGroup,
     action: FileActionKind,
-    { library, processing }: FileActionContext
-): Promise<string> {
-    let result;
-
+    { library, processing }: FileActionContext,
+    controls: DownloadControls = {}
+): AsyncResult<void, ApplicationError> {
     switch (action) {
         case FileActionKind.Download:
-            result = await downloadAndSave(item, processing);
-            break;
+            return downloadAndSave(item, processing, controls);
         case FileActionKind.Restore:
-            result = await restoreFile(library, item);
-            break;
+            return restoreFile(library, item, controls.signal);
         case FileActionKind.DeleteForever:
-            result = await deleteForeverFile(library, item);
-            break;
-        default:
-            result = await trashFile(library, item);
+            return deleteForeverFile(library, item, controls.signal);
+        case FileActionKind.Delete:
+            return trashFile(library, item, controls.signal);
     }
-    let message = '';
-    result.inspectErr((error) => {
-        message = error.message;
-    });
-
-    return message;
 }

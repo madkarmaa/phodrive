@@ -15,10 +15,11 @@ import {
     type DriveContextSelection
 } from '#browser/storage';
 import type { UploadJob } from '#browser/files';
-import { confirmedFile, performFileAction } from '#browser/drive/file-actions';
+import { confirmedFile, runFileAction } from '#browser/drive/file-actions';
 import { DriveFileLocations } from '#browser/drive/file-locations.svelte';
 import { DriveLibrary } from '#browser/drive/library.svelte';
 import { DriveSettings } from '#browser/drive/settings.svelte';
+import { DriveTransfers } from '#browser/drive/transfers.svelte';
 import { DriveUploads } from '#browser/drive/uploads.svelte';
 
 /** The signed-in user's drive; their Google account and token stay on the server. */
@@ -31,12 +32,14 @@ export class DriveController {
     fileAction = $state<FileAction | null>(null);
     accountMenuOpen = $state(false);
     confirmOpen = $state(false);
-    confirmTarget = $state<FileGroup | null>(null);
+    confirmTargets = $state<readonly FileGroup[]>([]);
     confirmPermanent = $state(false);
 
     readonly context: DriveContextState;
     readonly library: DriveLibrary;
     readonly locations: DriveFileLocations;
+    readonly trashSelection: DriveFileLocations;
+    readonly transfers: DriveTransfers;
     readonly settings: DriveSettings;
     readonly account: DriveAccount;
     private readonly uploads: DriveUploads;
@@ -65,6 +68,17 @@ export class DriveController {
             () => this.context.current,
             feedback
         );
+        this.trashSelection = new DriveFileLocations(
+            this.library,
+            () => this.working || this.context.loading,
+            () => this.context.current,
+            feedback,
+            () => this.library.trashVisible
+        );
+        this.transfers = new DriveTransfers(
+            { library: this.library, processing },
+            () => this.working || this.library.loading || this.context.loading
+        );
         this.account = new DriveAccount(this.library, () => !this.working, feedback);
         this.uploads = new DriveUploads(
             () => this.context,
@@ -84,7 +98,12 @@ export class DriveController {
 
     /** An upload or a file action is running. */
     get working(): boolean {
-        return this.uploads.running || this.fileAction !== null || this.locations.saving;
+        return (
+            this.uploads.running ||
+            this.transfers.running ||
+            this.fileAction !== null ||
+            this.locations.saving
+        );
     }
 
     get busy(): boolean {
@@ -116,6 +135,8 @@ export class DriveController {
     }
 
     upload(files: readonly File[]) {
+        if (!this.working) this.transfers.panelOpen = false;
+
         return this.uploads.upload(files);
     }
 
@@ -155,6 +176,7 @@ export class DriveController {
         }
 
         this.locations.reset();
+        this.trashSelection.reset();
         this.library.reset();
         await this.library.load();
     }
@@ -165,54 +187,75 @@ export class DriveController {
 
         await this.context.load();
         this.locations.reset();
+        this.trashSelection.reset();
         this.library.reset();
         await this.library.load();
     }
 
-    requestDelete(item: FileGroup) {
+    /** Run one action on every selected file; the transfers panel shows how each one went. */
+    actOnFiles(files: readonly FileGroup[], action: FileActionKind) {
+        if (this.working || this.library.loading) return;
+
+        this.uploadPanelOpen = false;
+        this.locations.clearSelection();
+        this.trashSelection.clearSelection();
+        void this.transfers.start(files, action);
+    }
+
+    requestDelete(...items: FileGroup[]) {
         this.confirmPermanent = false;
-        this.confirmTarget = item;
+        this.confirmTargets = items;
         this.confirmOpen = true;
     }
 
-    requestDeleteForever(item: FileGroup) {
+    requestDeleteForever(...items: FileGroup[]) {
         this.confirmPermanent = true;
-        this.confirmTarget = item;
+        this.confirmTargets = items;
         this.confirmOpen = true;
     }
 
     confirmAction() {
-        const item = this.confirmTarget;
+        const items = this.confirmTargets;
         const permanent = this.confirmPermanent;
         this.confirmOpen = false;
-        this.confirmTarget = null;
+        this.confirmTargets = [];
         this.confirmPermanent = false;
-        if (!item) return;
+        if (!items.length) return;
+        if (this.working || this.library.loading) {
+            this.feedbackMessage = 'Files are refreshing. Try again in a moment.';
 
-        const current = confirmedFile(this.library, item, permanent);
-        if (!current) {
+            return;
+        }
+
+        const current = items.flatMap((item) => confirmedFile(this.library, item, permanent) ?? []);
+        if (current.length !== items.length) {
             this.feedbackMessage = 'The file changed. Review its current chunks before continuing.';
 
             return;
         }
 
-        void this.actOnFile(
-            current,
-            permanent ? FileActionKind.DeleteForever : FileActionKind.Delete
-        );
+        const action = permanent ? FileActionKind.DeleteForever : FileActionKind.Delete;
+        if (current.length === 1) void this.actOnFile(current[0], action);
+        else this.actOnFiles(current, action);
     }
 
     async actOnFile(item: FileGroup, action: FileActionKind) {
         if (this.working || this.library.loading) return;
 
+        if (action !== FileActionKind.Download) {
+            this.locations.select(item, false);
+            this.trashSelection.select(item, false);
+        }
         this.fileAction = { fileId: item.fileId, kind: action };
         this.feedbackMessage = '';
 
-        const message = await performFileAction(item, action, {
+        const result = await runFileAction(item, action, {
             library: this.library,
             processing: this.processing
         });
-        if (message) this.feedbackMessage = message;
+        result.inspectErr((error) => {
+            this.feedbackMessage = error.message;
+        });
         if (action === FileActionKind.Delete || action === FileActionKind.DeleteForever)
             this.uploadPanelOpen = false;
 

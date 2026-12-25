@@ -9,7 +9,7 @@ import { Err, Ok, type AsyncResult, type Result } from 'results-ts';
 import type { FileGroup, UploadedChunk } from '../files';
 import { schemaResult } from '../validation';
 import { apiJson, request } from './api';
-import { downloadChunks } from './download';
+import { downloadChunks, type DownloadControls } from './download';
 
 export { createUploadJobs, type UploadJob } from './upload/jobs';
 
@@ -54,13 +54,14 @@ const FILE_ACTION_ERRORS = {
 function mutateFile(
     item: FileGroup,
     action: MutatingAction,
-    onApplied: (chunk: UploadedChunk) => void
+    onApplied: (chunk: UploadedChunk) => void,
+    signal?: AbortSignal
 ): AsyncResult<void, ApplicationError> {
     const failure = FILE_ACTION_ERRORS[action];
 
-    return apiJson(FILES_API_URL, fileRequest(item, action), failure.message)
+    return apiJson(FILES_API_URL, { ...fileRequest(item, action), signal }, failure.message)
         .andThen((data) => schemaResult(FileMutationResponseSchema, data, failure.message))
-        .andThen(({ applied, error }): Result<void, ApplicationError> => {
+        .andThen(({ applied, error, retryAfterSeconds }): Result<void, ApplicationError> => {
             for (const chunk of applied) {
                 const known = item.chunks.find(
                     (current) => current.mediaKey === chunk.mediaKey && current.sha1 === chunk.sha1
@@ -74,35 +75,43 @@ function mutateFile(
                 onApplied(known);
             }
 
-            return error ? Err({ code: failure.code, message: error }) : Ok(undefined);
+            if (!error) return Ok(undefined);
+
+            return retryAfterSeconds === undefined
+                ? Err({ code: failure.code, message: error })
+                : Err({ code: 'THROTTLED', message: error, retryAfterSeconds });
         });
 }
 
 export function deleteFile(
     item: FileGroup,
-    onDeleted: (chunk: UploadedChunk) => void
+    onDeleted: (chunk: UploadedChunk) => void,
+    signal?: AbortSignal
 ): AsyncResult<void, ApplicationError> {
-    return mutateFile(item, FileActionKind.Delete, onDeleted);
+    return mutateFile(item, FileActionKind.Delete, onDeleted, signal);
 }
 
 export function restoreFile(
     item: FileGroup,
-    onRestored: (chunk: UploadedChunk) => void
+    onRestored: (chunk: UploadedChunk) => void,
+    signal?: AbortSignal
 ): AsyncResult<void, ApplicationError> {
-    return mutateFile(item, FileActionKind.Restore, onRestored);
+    return mutateFile(item, FileActionKind.Restore, onRestored, signal);
 }
 
 export function deleteForeverFile(
     item: FileGroup,
-    onDeleted: (chunk: UploadedChunk) => void
+    onDeleted: (chunk: UploadedChunk) => void,
+    signal?: AbortSignal
 ): AsyncResult<void, ApplicationError> {
-    return mutateFile(item, FileActionKind.DeleteForever, onDeleted);
+    return mutateFile(item, FileActionKind.DeleteForever, onDeleted, signal);
 }
 
 /** The server's processing mode decides whether chunks are decoded here or on the server. */
 export function downloadFile(
     item: FileGroup,
-    processing: ProcessingMode
+    processing: ProcessingMode,
+    controls: DownloadControls = {}
 ): AsyncResult<Blob, ApplicationError> {
     if (item.chunks.some((chunk) => chunk.trashed))
         return Ok(undefined).andThenAsync<Blob, ApplicationError>(async () =>
@@ -112,7 +121,7 @@ export function downloadFile(
             } as const)
         );
 
-    if (processing === ProcessingMode.Browser) return downloadChunks(item);
+    if (processing === ProcessingMode.Browser) return downloadChunks(item, controls);
 
     return Ok(undefined).andThenAsync(async () => {
         if (!item.complete || item.chunkCount === null)
@@ -123,11 +132,22 @@ export function downloadFile(
 
         return request(
             FILES_API_URL,
-            fileRequest(item, FileActionKind.Download),
+            { ...fileRequest(item, FileActionKind.Download), signal: controls.signal },
             'Download failed'
         ).andThenAsync(async (response) => {
+            let received = 0;
+            const counted = response.body?.pipeThrough(
+                new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+                    transform(block, controller) {
+                        received += block.byteLength;
+                        controls.onProgress?.(received);
+                        controller.enqueue(block);
+                    }
+                })
+            );
+
             try {
-                const file = await response.blob();
+                const file = await new Response(counted, { headers: response.headers }).blob();
 
                 return Ok(file);
             } catch {

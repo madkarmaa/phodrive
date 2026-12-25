@@ -1,6 +1,7 @@
 import type { ApplicationError } from '@madkarmaa/phodrive-core/errors';
 import type { FileGroup } from '@madkarmaa/phodrive-core/files';
 import type { GoogleAccountSummary, ProcessingMode } from '@madkarmaa/phodrive-core/models';
+import type { DownloadControls } from '@madkarmaa/phodrive-core/browser/download';
 import type { AsyncResult } from 'results-ts';
 import {
     deleteFile,
@@ -17,38 +18,56 @@ import type { DriveLibrary } from '#browser/drive/library.svelte';
 /** Move a file's chunks to the trash, marking each once Google confirms it. */
 export function trashFile(
     library: DriveLibrary,
-    item: FileGroup
+    item: FileGroup,
+    signal?: AbortSignal
 ): AsyncResult<void, ApplicationError> {
-    return deleteFile(item, (chunk) => {
-        library.markChunkTrashed(item, chunk);
-    });
+    return deleteFile(
+        item,
+        (chunk) => {
+            library.markChunkTrashed(item, chunk);
+        },
+        signal
+    );
 }
 
 /** Restore a trashed file in place, without changing its identity or folder. */
 export function restoreFile(
     library: DriveLibrary,
-    item: FileGroup
+    item: FileGroup,
+    signal?: AbortSignal
 ): AsyncResult<void, ApplicationError> {
-    return restoreRemoteFile(item, (chunk) => {
-        library.markChunkRestored(item, chunk);
-    });
+    return restoreRemoteFile(
+        item,
+        (chunk) => {
+            library.markChunkRestored(item, chunk);
+        },
+        signal
+    );
 }
 
 /** Permanently delete a trashed file and drop its confirmed chunks from the library. */
 export function deleteForeverFile(
     library: DriveLibrary,
-    item: FileGroup
+    item: FileGroup,
+    signal?: AbortSignal
 ): AsyncResult<void, ApplicationError> {
-    return deleteForeverRemoteFile(item, (chunk) => {
-        library.removeChunk(item, chunk);
-    });
+    return deleteForeverRemoteFile(
+        item,
+        (chunk) => {
+            library.removeChunk(item, chunk);
+        },
+        signal
+    );
 }
 
 export function downloadAndSave(
     item: FileGroup,
-    processing: ProcessingMode
+    processing: ProcessingMode,
+    controls?: DownloadControls
 ): AsyncResult<void, ApplicationError> {
-    return downloadFile(item, processing).andThen((file) => saveDownloadedFile(file, item.name));
+    return downloadFile(item, processing, controls).andThen((file) =>
+        saveDownloadedFile(file, item.name)
+    );
 }
 
 export interface UploadBatch {

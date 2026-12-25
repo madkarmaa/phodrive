@@ -122,6 +122,11 @@ export function folderTrail(path: string): FolderCrumb[] {
     }));
 }
 
+/** Original size, known only once every chunk is loaded. */
+export function fileBytes(file: FileGroup): number {
+    return file.chunks.reduce((sum, chunk) => sum + chunk.size, 0);
+}
+
 /** A trailing dot has no extension; an empty type would collide with the "All" filter. */
 export function fileType(name: string): string {
     const extension = name.slice(name.lastIndexOf('.') + 1);

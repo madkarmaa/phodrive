@@ -101,3 +101,27 @@ test('an incomplete file is refused before any chunk is fetched', async () => {
     expect(downloaded.unwrapErr().code).toBe('INCOMPLETE_DOWNLOAD_CHUNKS');
     expect(fetch).not.toHaveBeenCalled();
 });
+
+test('both processing modes report original bytes and pass on the cancel signal', async () => {
+    const { signal } = new AbortController();
+
+    for (const [mode, body] of [
+        [ProcessingMode.Browser, BMP],
+        [ProcessingMode.Server, PAYLOAD]
+    ] as const) {
+        const fetch = vi
+            .spyOn(globalThis, 'fetch')
+            .mockResolvedValue(new Response(Uint8Array.from(body)));
+        const reports: number[] = [];
+
+        const downloaded = await downloadFile(group(), mode, {
+            signal,
+            onProgress: (loaded) => reports.push(loaded)
+        });
+
+        expect(downloaded.unwrap().size).toBe(PAYLOAD.length);
+        expect(reports.at(-1)).toBe(PAYLOAD.length);
+        expect(fetch.mock.calls[0][1]?.signal).toBe(signal);
+        fetch.mockRestore();
+    }
+});

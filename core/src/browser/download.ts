@@ -11,6 +11,12 @@ import { acquireHasher, digestHasher, type StreamingHasher } from './hashers';
 
 const CHUNK_URL = '/api/chunk';
 
+export interface DownloadControls {
+    signal?: AbortSignal;
+    /** Reports the original file bytes received so far. */
+    onProgress?: (loaded: number) => void;
+}
+
 const INCOMPLETE_CHUNKS = {
     code: 'INCOMPLETE_DOWNLOAD_CHUNKS',
     message: 'Load the remaining chunks before downloading.'
@@ -53,7 +59,8 @@ function expectedHeader(item: FileGroup, chunk: RemoteBmp): SplitHeader {
 
 function readBody(
     response: Response,
-    verifier: ChunkVerifier
+    verifier: ChunkVerifier,
+    onPayload: (loaded: number) => void
 ): AsyncResult<void, ApplicationError> {
     return Ok(undefined).andThenAsync(async (): Promise<Result<void, ApplicationError>> => {
         if (!response.body) return Err(RECEIVE_FAILED);
@@ -73,6 +80,8 @@ function readBody(
 
                 const accepted = verifier.accept(next.value);
                 if (accepted.isErr()) return accepted;
+
+                onPayload(verifier.payloadReceived);
             }
         } finally {
             await reader.cancel().catch(() => {});
@@ -86,7 +95,9 @@ function readChunk(
     item: FileGroup,
     chunk: RemoteBmp,
     fileHasher: StreamingHasher,
-    parts: Uint8Array<ArrayBuffer>[]
+    parts: Uint8Array<ArrayBuffer>[],
+    onPayload: (loaded: number) => void,
+    signal?: AbortSignal
 ): AsyncResult<void, ApplicationError> {
     const header = expectedHeader(item, chunk);
 
@@ -109,25 +120,34 @@ function readChunk(
                         'content-type': 'application/json',
                         ...(item.accountId ? { [GOOGLE_ACCOUNT_HEADER]: item.accountId } : {})
                     },
-                    body: JSON.stringify({ mediaKey: chunk.mediaKey, sha1: chunk.sha1 })
+                    body: JSON.stringify({ mediaKey: chunk.mediaKey, sha1: chunk.sha1 }),
+                    signal
                 },
                 'Download failed'
             )
-                .andThenAsync((response) => readBody(response, verifier))
+                .andThenAsync((response) => readBody(response, verifier, onPayload))
                 .andThen(() => verifier.finish(chunk.sha1));
         })
     );
 }
 
 /** Decode and verify every chunk in the browser; the server only relays the stored bytes. */
-export function downloadChunks(item: FileGroup): AsyncResult<Blob, ApplicationError> {
+export function downloadChunks(
+    item: FileGroup,
+    { signal, onProgress }: DownloadControls = {}
+): AsyncResult<Blob, ApplicationError> {
     return orderedChunks(item).andThenAsync((chunks) =>
         acquireHasher(createSHA256, [], 'sha256').andThenAsync(async (fileHasher) => {
             const parts: Uint8Array<ArrayBuffer>[] = [];
 
+            let finished = 0;
+
             for (const chunk of chunks) {
-                const read = await readChunk(item, chunk, fileHasher, parts);
+                const onPayload = (loaded: number) => onProgress?.(finished + loaded);
+                const read = await readChunk(item, chunk, fileHasher, parts, onPayload, signal);
                 if (read.isErr()) return read;
+
+                finished += chunk.size;
             }
 
             return digestHasher(fileHasher).andThen((actual) =>

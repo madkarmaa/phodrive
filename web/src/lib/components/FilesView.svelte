@@ -12,7 +12,12 @@
     import FileFilters from '#components/FileFilters.svelte';
     import FileGrid from '#components/FileGrid.svelte';
     import LayoutToggle from '#components/LayoutToggle.svelte';
+    import SelectionBar from '#components/SelectionBar.svelte';
+    import { focusIfLost } from '#lib/focus';
     import { folderLabel } from '#lib/folders';
+    import IconDelete from '~icons/material-symbols/delete-outline';
+    import IconDownload from '~icons/material-symbols/download';
+    import IconMove from '~icons/material-symbols/drive-file-move-outline';
 
     interface Props {
         drive: DriveController;
@@ -72,13 +77,16 @@
     </div>
 
     {#if locations.selected.length && !locations.moving}
-        <div
-            class="selection-bar flex min-h-13.5 flex-wrap items-start gap-2 pt-1 pb-3"
-            aria-label="Selected files"
-        >
-            <span class="mr-auto self-center text-sm tabular-nums" role="status"
-                >{locations.selected.length} selected</span
+        <SelectionBar selection={locations} onclosed={() => focusIfLost(filesHeading)}>
+            <Button
+                variant="text"
+                size="s"
+                disabled={locations.disabled}
+                onclick={() => drive.actOnFiles(locations.selected, FileActionKind.Download)}
             >
+                {#snippet start()}<IconDownload aria-hidden="true" />{/snippet}
+                Download
+            </Button>
             <Button
                 variant="text"
                 size="s"
@@ -86,20 +94,19 @@
                 bind:element={moveButton}
                 onclick={() => locations.startMove()}
             >
+                {#snippet start()}<IconMove aria-hidden="true" />{/snippet}
                 Move…
             </Button>
             <Button
                 variant="text"
                 size="s"
                 disabled={locations.disabled}
-                onclick={() => {
-                    locations.clearSelection();
-                    filesHeading?.focus();
-                }}
+                onclick={() => drive.requestDelete(...locations.selected)}
             >
-                Clear
+                {#snippet start()}<IconDelete aria-hidden="true" />{/snippet}
+                Delete
             </Button>
-        </div>
+        </SelectionBar>
     {:else}
         <FileFilters
             types={library.availableTypes}

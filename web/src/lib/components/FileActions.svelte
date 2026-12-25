@@ -63,7 +63,7 @@
     let menuOpen = $state(false);
     const uid = $props.id();
     const anchorName = `--file-actions-${uid}`;
-    // Only the files view provides rename; Trash and shares lists have no location controls.
+    // Only the files view offers rename; Trash uses these controls for its selection alone.
     const readLocations = getContext<(() => DriveFileLocations) | undefined>(
         FILE_LOCATION_CONTROLS
     );

@@ -12,6 +12,7 @@ import { apiJson } from '@madkarmaa/phodrive-core/browser/api';
 import { schemaResult } from '@madkarmaa/phodrive-core/validation';
 import type { DriveContext } from '#browser/drive/context.svelte';
 import type { DriveLibrary } from '#browser/drive/library.svelte';
+import { plural } from '#lib/text';
 
 export const FILE_LOCATION_CONTROLS = Symbol('fileLocationControls');
 
@@ -26,7 +27,7 @@ function selectionKey(file: FileGroup) {
 export class DriveFileLocations {
     private readonly keys = new SvelteSet<string>();
     readonly selected = $derived.by(() =>
-        this.library.files.filter((file) => this.keys.has(selectionKey(file)))
+        this.source().filter((file) => this.keys.has(selectionKey(file)))
     );
     private readonly owner = $derived(this.selected[0]);
     private readonly group = $derived.by(() => {
@@ -46,7 +47,9 @@ export class DriveFileLocations {
         private readonly library: DriveLibrary,
         private readonly blocked: () => boolean,
         private readonly context: () => DriveContext | null,
-        private readonly feedback: (message: string) => void
+        private readonly feedback: (message: string) => void,
+        /** Trash has its own selection over its own files. */
+        private readonly source: () => readonly FileGroup[] = () => library.files
     ) {}
 
     get disabled() {
@@ -176,8 +179,9 @@ export class DriveFileLocations {
         this.clearSelection();
         // A new folder exists only once files are in it, so open it after the move.
         if (name) this.library.openFolder(folder);
-        const files = edits.length === 1 ? '1 file' : `${edits.length} files`;
-        this.feedback(`Moved ${files} to ${folder.split('/').at(-1) || 'My files'}.`);
+        this.feedback(
+            `Moved ${plural(edits.length, 'file')} to ${folder.split('/').at(-1) || 'My files'}.`
+        );
     }
 
     private async save(files: AccountFileLocationEdit[], folder = '', groupId?: string) {
