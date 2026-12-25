@@ -75,7 +75,7 @@
 
     {#if !files.length && !folders.length}
         <FileGridStatus {loading} {loadFailed} {hasMore} filteredOut={filtered && hasFiles} />
-    {:else if layout === FileLayout.List}
+    {:else if files.length && layout === FileLayout.List}
         <FileList
             {files}
             bind:sort
@@ -88,7 +88,7 @@
             {ondelete}
             {onrestoretrashed}
         />
-    {:else}
+    {:else if files.length}
         <FileCardGrid
             {files}
             {disabled}

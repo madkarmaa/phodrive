@@ -44,7 +44,9 @@
     aria-label="Move"
     onsubmit={moveHere}
 >
-    <span class="mr-auto text-sm font-medium" role="status">{mover.moveLabel}</span>
+    <span class="mr-auto text-sm font-medium max-[520px]:basis-full" role="status"
+        >{mover.moveLabel}</span
+    >
     {#if mover.error}
         <span role="alert" class="basis-full text-xs text-error">{mover.error}</span>
     {/if}
@@ -71,6 +73,7 @@
         type="submit"
         variant="filled"
         size="s"
+        class="max-[520px]:ml-auto"
         disabled={mover.disabled || (newFolder === null ? !mover.movesHere : !newFolder.trim())}
     >
         {mover.saving ? 'Moving…' : newFolder === null ? 'Move here' : 'Move into folder'}

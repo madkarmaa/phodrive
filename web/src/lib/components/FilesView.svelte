@@ -62,7 +62,7 @@
 </script>
 
 <div class="flex flex-1 flex-col" in:fade={{ duration: prefersReducedMotion.current ? 0 : 160 }}>
-    <div class="workspace-heading">
+    <div class="workspace-heading pb-3">
         <h1
             id="files-heading"
             bind:this={filesHeading}
@@ -88,7 +88,9 @@
                     {crumb.name}
                 </button>
             {/each}
-            <span class="text-subtle tabular-nums">({library.visibleFiles.length})</span>
+            {#if library.visibleFiles.length || !library.folders.length}
+                <span class="text-subtle tabular-nums">({library.visibleFiles.length})</span>
+            {/if}
         </h1>
         <LayoutToggle bind:layout={settings.fileLayout} />
     </div>
