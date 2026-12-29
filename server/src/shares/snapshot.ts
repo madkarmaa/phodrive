@@ -9,7 +9,7 @@ import {
     type AccountSnapshot,
     type SnapshotFile
 } from '@madkarmaa/phodrive-core/server/photos/shares';
-import { listBmps } from '@madkarmaa/phodrive-core/server/photos';
+import { listDrivePages } from '@madkarmaa/phodrive-core/server/photos';
 import { SERVER_ERRORS, type ServerError } from '@madkarmaa/phodrive-core/server/errors';
 import type { ServerContext } from '../context';
 import { createChunkMetadataStore } from '../chunk-metadata';
@@ -94,8 +94,8 @@ function readAccountSource(
                     googleAccountId: current.id
                 }),
                 scope: { key: current.id, coordinator: context.throttle, signal },
-                listPage: (...input) =>
-                    listBmps(...input).andThenAsync((page) =>
+                listPages: (...input) =>
+                    listDrivePages(...input).andThenAsync((page) =>
                         applyFileLocations(context.db, userId, current.email, page.items).map(
                             (items) => ({ ...page, items })
                         )
@@ -127,27 +127,7 @@ function readAccountSource(
     });
 }
 
-function appendSources(
-    context: ServerContext,
-    userId: string,
-    request: CreateShareRequest,
-    ids: readonly string[],
-    index: number,
-    sources: DraftSource[],
-    signal?: AbortSignal
-): AsyncResult<void, ShareError> {
-    return readAccountSource(context, userId, request, ids[index], signal).andThenAsync<
-        void,
-        ShareError
-    >(async (files) => {
-        sources.push(...files);
-
-        return index + 1 < ids.length
-            ? appendSources(context, userId, request, ids, index + 1, sources, signal)
-            : Ok(undefined);
-    });
-}
-
+/** Each group member has its own Google account and throttle scope, so scan them concurrently. */
 function collectSources(
     context: ServerContext,
     userId: string,
@@ -155,12 +135,19 @@ function collectSources(
     ids: readonly string[],
     signal?: AbortSignal
 ): AsyncResult<ShareSnapshot, ShareError> {
-    const sources: DraftSource[] = [];
+    return Ok(undefined).andThenAsync(async (): Promise<Result<ShareSnapshot, ShareError>> => {
+        const results = await Promise.all(
+            ids.map((accountId) => readAccountSource(context, userId, request, accountId, signal))
+        );
+        const sources: DraftSource[] = [];
 
-    return appendSources(context, userId, request, ids, 0, sources, signal).andThen(
-        (): Result<ShareSnapshot, ShareError> =>
-            sources.length ? Ok({ sources }) : Err(SERVER_ERRORS.SHARE_INVALID)
-    );
+        for (const result of results) {
+            if (result.isErr()) return result;
+            sources.push(...result.unwrap());
+        }
+
+        return sources.length ? Ok({ sources }) : Err(SERVER_ERRORS.SHARE_INVALID);
+    });
 }
 
 export function resolveShareSnapshot(

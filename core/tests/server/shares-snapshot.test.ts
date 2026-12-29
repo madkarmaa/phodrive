@@ -7,7 +7,7 @@ import {
     folderSnapshot,
     readAccountSnapshot
 } from '@madkarmaa/phodrive-core/server/photos/shares';
-import type { listBmps } from '@madkarmaa/phodrive-core/server/photos';
+import type { listDrivePages } from '@madkarmaa/phodrive-core/server/photos';
 
 const HASH = 'a'.repeat(64);
 const SHA1 = 'b'.repeat(40);
@@ -80,7 +80,7 @@ test('reads every page and preserves relative folder paths', async () => {
     ];
     let calls = 0;
     const snapshot = await readAccountSnapshot(account(), {
-        listPage: (() => pages[calls++]!) as unknown as typeof listBmps
+        listPages: (() => pages[calls++]!) as unknown as typeof listDrivePages
     });
 
     const files = folderSnapshot(snapshot.unwrap(), 'Projects/2026').unwrap();
@@ -94,11 +94,11 @@ test('reads every page and preserves relative folder paths', async () => {
 test('fails a folder when one matching file is incomplete', async () => {
     const incomplete = completeFile('1'.repeat(64), 'Projects/2026').slice(0, 1);
     const snapshot = await readAccountSnapshot(account(), {
-        listPage: (() =>
+        listPages: (() =>
             page([
                 ...incomplete,
                 ...completeFile('2'.repeat(64), 'Projects/2026')
-            ])) as unknown as typeof listBmps
+            ])) as unknown as typeof listDrivePages
     });
 
     const result = folderSnapshot(snapshot.unwrap(), 'Projects/2026');
@@ -109,7 +109,7 @@ test('fails a folder when a matching file is partly in Trash', async () => {
     const chunks = completeFile('1'.repeat(64), 'Projects/2026');
     chunks[1] = { ...chunks[1]!, trashed: true };
     const snapshot = await readAccountSnapshot(account(), {
-        listPage: (() => page(chunks)) as unknown as typeof listBmps
+        listPages: (() => page(chunks)) as unknown as typeof listDrivePages
     });
 
     const result = folderSnapshot(snapshot.unwrap(), 'Projects/2026');
@@ -122,11 +122,11 @@ function trashedFile(fileId: string, folder: string) {
 
 test('a folder leaves out a fully trashed child and shares its active files', async () => {
     const snapshot = await readAccountSnapshot(account(), {
-        listPage: (() =>
+        listPages: (() =>
             page([
                 ...trashedFile('1'.repeat(64), 'Projects/2026'),
                 ...completeFile('2'.repeat(64), 'Projects/2026')
-            ])) as unknown as typeof listBmps
+            ])) as unknown as typeof listDrivePages
     });
 
     const files = folderSnapshot(snapshot.unwrap(), 'Projects/2026').unwrap();
@@ -135,8 +135,8 @@ test('a folder leaves out a fully trashed child and shares its active files', as
 
 test('a folder holding only fully trashed files has no active files to share', async () => {
     const snapshot = await readAccountSnapshot(account(), {
-        listPage: (() =>
-            page(trashedFile('1'.repeat(64), 'Projects/2026'))) as unknown as typeof listBmps
+        listPages: (() =>
+            page(trashedFile('1'.repeat(64), 'Projects/2026'))) as unknown as typeof listDrivePages
     });
 
     expect(folderSnapshot(snapshot.unwrap(), 'Projects/2026').unwrapErr().code).toBe(
@@ -146,11 +146,11 @@ test('a folder holding only fully trashed files has no active files to share', a
 
 test('a fully trashed child does not hide a broken active file', async () => {
     const snapshot = await readAccountSnapshot(account(), {
-        listPage: (() =>
+        listPages: (() =>
             page([
                 ...trashedFile('1'.repeat(64), 'Projects/2026'),
                 ...completeFile('2'.repeat(64), 'Projects/2026').slice(0, 1)
-            ])) as unknown as typeof listBmps
+            ])) as unknown as typeof listDrivePages
     });
 
     expect(folderSnapshot(snapshot.unwrap(), 'Projects/2026').unwrapErr().code).toBe(
@@ -160,8 +160,8 @@ test('a fully trashed child does not hide a broken active file', async () => {
 
 test('a direct share of a fully trashed file still fails', async () => {
     const snapshot = await readAccountSnapshot(account(), {
-        listPage: (() =>
-            page(trashedFile('1'.repeat(64), 'Projects/2026'))) as unknown as typeof listBmps
+        listPages: (() =>
+            page(trashedFile('1'.repeat(64), 'Projects/2026'))) as unknown as typeof listDrivePages
     });
 
     expect(fileSnapshot(snapshot.unwrap(), '1'.repeat(64)).unwrapErr().code).toBe(
@@ -171,10 +171,10 @@ test('a direct share of a fully trashed file still fails', async () => {
 
 test('fails a snapshot when a provider entry could not be parsed', async () => {
     const snapshot = await readAccountSnapshot(account(), {
-        listPage: (() =>
+        listPages: (() =>
             page(completeFile('1'.repeat(64), 'Projects/2026'), '', [
                 { code: 'ENTRY_PARSE_FAILED', count: 1 }
-            ])) as unknown as typeof listBmps
+            ])) as unknown as typeof listDrivePages
     });
 
     expect(snapshot.unwrapErr().code).toBe('SHARE_SNAPSHOT_INCOMPLETE');
@@ -184,7 +184,7 @@ test('rejects chunks whose identity fields disagree with the file group', async 
     const chunks = completeFile('1'.repeat(64), 'Projects/2026');
     chunks[1] = { ...chunks[1]!, fileHash: 'c'.repeat(64) };
     const snapshot = await readAccountSnapshot(account(), {
-        listPage: (() => page(chunks)) as unknown as typeof listBmps
+        listPages: (() => page(chunks)) as unknown as typeof listDrivePages
     });
 
     expect(fileSnapshot(snapshot.unwrap(), '1'.repeat(64)).unwrapErr().code).toBe(
@@ -195,7 +195,7 @@ test('rejects chunks whose identity fields disagree with the file group', async 
 test('file snapshots reject incomplete and partly trashed files', async () => {
     const incomplete = completeFile('1'.repeat(64), 'Projects/2026').slice(0, 1);
     const snapshot = await readAccountSnapshot(account(), {
-        listPage: (() => page(incomplete)) as unknown as typeof listBmps
+        listPages: (() => page(incomplete)) as unknown as typeof listDrivePages
     });
 
     expect(fileSnapshot(snapshot.unwrap(), '1'.repeat(64)).unwrapErr().code).toBe(

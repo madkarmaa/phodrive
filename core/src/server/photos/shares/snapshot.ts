@@ -1,8 +1,14 @@
 import { Err, Ok, type AsyncResult, type Result } from 'results-ts';
-import { FileNameSchema, FolderPathSchema, type RemoteBmp } from '../../../models';
+import {
+    FileNameSchema,
+    FolderPathSchema,
+    MAX_LIBRARY_BATCH_PAGES,
+    type RemoteBmp
+} from '../../../models';
 import { groupChunks, type FileGroup, type UploadedChunk } from '../../../files';
 import { SERVER_ERRORS, type ServerError } from '../../errors';
-import { listBmps, type ChunkMetadataStore } from '../library/index';
+import { listDrivePages } from '../library/drive-pages';
+import type { ChunkMetadataStore } from '../library/index';
 import type { ThrottleScope } from '../throttle';
 
 export type SnapshotAccount = { email: string; token: string };
@@ -22,12 +28,12 @@ export type AccountSnapshot = {
     files: SnapshotFile[];
 };
 
-type ListPage = typeof listBmps;
+type ListPages = typeof listDrivePages;
 
 type SnapshotOptions = {
     metadata?: ChunkMetadataStore;
     scope?: ThrottleScope;
-    listPage?: ListPage;
+    listPages?: ListPages;
 };
 
 function activeChunks(group: FileGroup): UploadedChunk[] {
@@ -62,19 +68,20 @@ function validFile(group: FileGroup): boolean {
 
 function readPages(
     account: SnapshotAccount,
-    listPage: ListPage,
+    listPages: ListPages,
     options: SnapshotOptions,
     seen: Set<string>,
     chunks: UploadedChunk[],
     pageToken: string
 ): AsyncResult<void, ServerError> {
-    return listPage(
+    return listPages(
         account.email,
         account.token,
         pageToken,
         undefined,
         options.metadata,
-        options.scope
+        options.scope,
+        MAX_LIBRARY_BATCH_PAGES
     ).andThenAsync<void, ServerError>(async (data) => {
         if (data.warnings.some((warning) => warning.code === 'ENTRY_PARSE_FAILED'))
             return Err(SERVER_ERRORS.SHARE_SNAPSHOT_INCOMPLETE);
@@ -91,7 +98,7 @@ function readPages(
         if (seen.has(data.nextPageToken)) return Err(SERVER_ERRORS.REPEATED_LIBRARY_PAGE);
         seen.add(data.nextPageToken);
 
-        return readPages(account, listPage, options, seen, chunks, data.nextPageToken);
+        return readPages(account, listPages, options, seen, chunks, data.nextPageToken);
     });
 }
 
@@ -146,10 +153,10 @@ export function readAccountSnapshot(
     account: SnapshotAccount,
     options: SnapshotOptions = {}
 ): AsyncResult<AccountSnapshot, ServerError> {
-    const listPage = options.listPage ?? listBmps;
+    const listPages = options.listPages ?? listDrivePages;
     const seen = new Set<string>();
     const chunks: UploadedChunk[] = [];
-    const pages = readPages(account, listPage, options, seen, chunks, '');
+    const pages = readPages(account, listPages, options, seen, chunks, '');
 
     return pages.map(() => accountSnapshot(account.email, chunks));
 }
