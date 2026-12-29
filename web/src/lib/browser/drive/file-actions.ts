@@ -3,9 +3,9 @@ import type { ApplicationError } from '@madkarmaa/phodrive-core/errors';
 import { FileActionKind, type ProcessingMode } from '@madkarmaa/phodrive-core/models';
 import { fileKey, type FileGroup } from '@madkarmaa/phodrive-core/files';
 import type { AsyncResult } from 'results-ts';
-import { unchangedFile } from './chunks';
-import { deleteForeverFile, downloadAndSave, restoreFile, trashFile } from './actions';
-import type { DriveLibrary } from './library.svelte';
+import { unchangedFile } from '#browser/drive/chunks';
+import { deleteForeverFile, downloadAndSave, restoreFile, trashFile } from '#browser/drive/actions';
+import type { DriveLibrary } from '#browser/drive/library.svelte';
 
 export type FileActionContext = {
     library: DriveLibrary;

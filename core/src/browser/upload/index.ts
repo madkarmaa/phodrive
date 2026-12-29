@@ -9,8 +9,7 @@ import {
     UploadJobStatus
 } from '../../models';
 import type { ApplicationError } from '../../errors';
-import type { UploadedChunk } from '../../files';
-import { resolveFolder, resolveUploadFolder } from '../../files';
+import { resolveFolder, resolveUploadFolder, type UploadedChunk } from '../../files';
 import { schemaResult } from '../../validation';
 import { httpChunkTransportFor, uploadFileRequest, type ChunkTransport } from './request';
 import {

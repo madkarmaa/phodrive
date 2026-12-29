@@ -1,15 +1,15 @@
 import type { ApplicationError } from '@madkarmaa/phodrive-core/errors';
 import type { PublicShare, ShareFile } from '@madkarmaa/phodrive-core/models';
 import type { AsyncResult } from 'results-ts';
-import { getPublicShare } from './shares';
-import { archiveName, downloadShareArchive } from './share-archive';
+import { getPublicShare } from '#browser/shares';
+import { archiveName, downloadShareArchive } from '#browser/share-archive';
 import {
     downloadShareFile,
     offerShareDownload,
     pickShareDownloadTarget,
     type ShareDownloadOptions
-} from './share-download';
-import type { ShareDownloadOutcome } from './share-download-protocol';
+} from '#browser/share-download';
+import type { ShareDownloadOutcome } from '#browser/share-download-protocol';
 
 /** Marks a download of every file; a single file is marked by its own id. */
 export const WHOLE_SHARE = 'all';

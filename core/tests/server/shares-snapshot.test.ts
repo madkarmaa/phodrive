@@ -7,7 +7,7 @@ import {
     folderSnapshot,
     readAccountSnapshot
 } from '@madkarmaa/phodrive-core/server/photos/shares';
-import type { listBmps } from '@madkarmaa/phodrive-core/server/photos/library';
+import type { listBmps } from '@madkarmaa/phodrive-core/server/photos';
 
 const HASH = 'a'.repeat(64);
 const SHA1 = 'b'.repeat(40);

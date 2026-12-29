@@ -13,8 +13,7 @@ import {
     restoreFile
 } from '@madkarmaa/phodrive-core/server/files';
 import { downloadBmp, listDrivePages } from '@madkarmaa/phodrive-core/server/photos';
-import { SERVER_ERRORS } from '@madkarmaa/phodrive-core/server/errors';
-import type { ServerError } from '@madkarmaa/phodrive-core/server/errors';
+import { SERVER_ERRORS, type ServerError } from '@madkarmaa/phodrive-core/server/errors';
 import { Err, Ok } from 'results-ts';
 import { fileUploadStream, receiveFileUpload } from '@madkarmaa/phodrive-core/server/upload/file';
 import { receiveUpload } from '@madkarmaa/phodrive-core/server/upload/input';

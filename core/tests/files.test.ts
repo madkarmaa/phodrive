@@ -5,7 +5,7 @@ import {
     ownerKey,
     partitionFileGroups,
     type UploadedChunk
-} from '../src/files';
+} from '@madkarmaa/phodrive-core/files';
 
 function chunk(overrides: Partial<UploadedChunk> = {}): UploadedChunk {
     return {

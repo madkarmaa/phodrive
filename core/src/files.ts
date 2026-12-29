@@ -4,8 +4,14 @@ import { isValidFolderPath, MAX_CHUNK_PAYLOAD_BYTES } from './bmp/format';
 import type { ApplicationError } from './errors';
 import type { FileGroup } from './file-groups';
 
-export { fileKey, groupChunks, ownerKey, partitionFileGroups } from './file-groups';
-export type { FileGroup, UploadedChunk } from './file-groups';
+export {
+    fileKey,
+    groupChunks,
+    ownerKey,
+    partitionFileGroups,
+    type FileGroup,
+    type UploadedChunk
+} from './file-groups';
 
 export type FolderEntry = {
     path: string;

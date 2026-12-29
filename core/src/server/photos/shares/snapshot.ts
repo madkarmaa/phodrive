@@ -1,9 +1,8 @@
 import { Err, Ok, type AsyncResult, type Result } from 'results-ts';
 import { FileNameSchema, FolderPathSchema, type RemoteBmp } from '../../../models';
-import { groupChunks, type FileGroup, type UploadedChunk } from '../../../file-groups';
+import { groupChunks, type FileGroup, type UploadedChunk } from '../../../files';
 import { SERVER_ERRORS, type ServerError } from '../../errors';
-import type { ChunkMetadataStore } from '../library/index';
-import { listBmps } from '../library/index';
+import { listBmps, type ChunkMetadataStore } from '../library/index';
 import type { ThrottleScope } from '../throttle';
 
 export type SnapshotAccount = { email: string; token: string };

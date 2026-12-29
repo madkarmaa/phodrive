@@ -15,7 +15,7 @@ import type {
     ShareDownloadStorage,
     ShareDownloadSyncAccessHandle,
     ShareDownloadWritable
-} from './share-download-protocol';
+} from '#browser/share-download-protocol';
 
 const STORAGE_UNAVAILABLE = {
     code: 'STORAGE_UNAVAILABLE',

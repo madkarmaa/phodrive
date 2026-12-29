@@ -1,12 +1,12 @@
 import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import { Err, Ok } from 'results-ts';
-import type {
-    GoogleAccountGroup,
-    GoogleAccountSummary,
-    LibraryResponse,
-    RemoteBmp
+import {
+    FileSort,
+    type GoogleAccountGroup,
+    type GoogleAccountSummary,
+    type LibraryResponse,
+    type RemoteBmp
 } from '@madkarmaa/phodrive-core/models';
-import { FileSort } from '@madkarmaa/phodrive-core/models';
 import type { DriveContext } from '#browser/drive/context.svelte';
 import { DriveLibrary } from '#browser/drive/library.svelte';
 import { fileKey } from '@madkarmaa/phodrive-core/files';

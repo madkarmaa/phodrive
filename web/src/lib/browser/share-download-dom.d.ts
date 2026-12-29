@@ -1,4 +1,4 @@
-import type { ShareDownloadSyncAccessHandle } from './share-download-protocol';
+import type { ShareDownloadSyncAccessHandle } from '#browser/share-download-protocol';
 
 declare global {
     interface FileSystemFileHandle {

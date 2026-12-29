@@ -7,8 +7,7 @@ import {
     type MutationKind,
     type ThrottleScope
 } from './photos/index';
-import type { Fetcher } from './fetcher';
-import { photosFetch } from './fetcher';
+import { photosFetch, type Fetcher } from './fetcher';
 import { streamDownload } from './download';
 
 export type FileMutationResult = {

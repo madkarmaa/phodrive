@@ -3,7 +3,7 @@ import type { ApplicationError } from '@madkarmaa/phodrive-core/errors';
 import type { ShareChunkSession, ShareFile } from '@madkarmaa/phodrive-core/models';
 import { Err, Ok, type AsyncResult } from 'results-ts';
 import { getShareChunk } from '#browser/shares';
-import type { ShareDownloadWorker } from './share-download-protocol';
+import type { ShareDownloadWorker } from '#browser/share-download-protocol';
 
 const RECEIVE_FAILED = {
     code: 'DOWNLOAD_RECEIVE_FAILED',

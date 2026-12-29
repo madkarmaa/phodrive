@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { apiJson } from '../../src/browser/api';
+import { apiJson } from '@madkarmaa/phodrive-core/browser/api';
 
 afterEach(() => vi.unstubAllGlobals());
 

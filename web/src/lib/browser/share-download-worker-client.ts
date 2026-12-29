@@ -10,7 +10,7 @@ import {
     type ShareDownloadWorker,
     type ShareDownloadWorkerReply,
     type ShareDownloadWorkerRequest
-} from './share-download-protocol';
+} from '#browser/share-download-protocol';
 
 const SAVE_FAILED = {
     code: 'DOWNLOAD_SAVE_FAILED',

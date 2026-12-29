@@ -5,9 +5,9 @@ import type {
     ShareDownloadContent,
     ShareDownloadOutcome,
     ShareDownloadTarget
-} from './share-download-protocol';
-import { CANCELLED, readShareFile, type AppendBytes } from './share-download-reader';
-import { createShareDownloadWorker } from './share-download-worker-client';
+} from '#browser/share-download-protocol';
+import { CANCELLED, readShareFile, type AppendBytes } from '#browser/share-download-reader';
+import { createShareDownloadWorker } from '#browser/share-download-worker-client';
 
 export type ShareDownloadOptions = {
     readonly onProgress?: (completed: number, total: number) => void;

@@ -1,5 +1,5 @@
 export { validateAasAccount } from './auth';
-export { listBmps } from './library/index';
+export { listBmps, type ChunkMetadataRecord, type ChunkMetadataStore } from './library/index';
 export { listDrivePages } from './library/drive-pages';
 export * from './shares/index';
 export { uploadBmpStream } from './upload/index';
@@ -22,5 +22,3 @@ export {
     type ThrottleCoordinator,
     type ThrottleScope
 } from './throttle';
-
-export type { ChunkMetadataRecord, ChunkMetadataStore } from './library/index';

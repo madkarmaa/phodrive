@@ -9,9 +9,9 @@ import {
 import type { ApplicationError } from '@madkarmaa/phodrive-core/errors';
 import type { PublicShare, ShareFile } from '@madkarmaa/phodrive-core/models';
 import { Err, Ok, type AsyncResult } from 'results-ts';
-import { saveShareDownload, type ShareDownloadOptions } from './share-download';
-import type { ShareDownloadOutcome } from './share-download-protocol';
-import { readShareFile, type AppendBytes } from './share-download-reader';
+import { saveShareDownload, type ShareDownloadOptions } from '#browser/share-download';
+import type { ShareDownloadOutcome } from '#browser/share-download-protocol';
+import { readShareFile, type AppendBytes } from '#browser/share-download-reader';
 
 const ARCHIVE_FAILED = {
     code: 'DOWNLOAD_SAVE_FAILED',

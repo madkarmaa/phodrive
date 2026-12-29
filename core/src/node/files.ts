@@ -11,7 +11,7 @@ import {
     deleteFile as deleteRemoteFile,
     downloadFile as downloadRemoteFile
 } from '../server/files';
-import { defaultThrottle } from '../server/photos';
+import { defaultThrottle } from '../server/photos/index';
 import { ensureAvailable, moveIntoPlace, writeBody } from './save';
 
 export type DownloadOptions = {

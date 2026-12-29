@@ -1,8 +1,8 @@
 import type { Fetcher } from '@madkarmaa/phodrive-core/server/fetcher';
-import { listBmps } from '@madkarmaa/phodrive-core/server/photos';
-import type {
-    ChunkMetadataRecord,
-    ChunkMetadataStore
+import {
+    listBmps,
+    type ChunkMetadataRecord,
+    type ChunkMetadataStore
 } from '@madkarmaa/phodrive-core/server/photos';
 import { parseLibraryPage } from '@madkarmaa/phodrive-core/server/photos/library/metadata';
 import { createThrottleCoordinator } from '@madkarmaa/phodrive-core/server/photos/throttle';

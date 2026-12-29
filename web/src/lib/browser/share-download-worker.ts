@@ -1,8 +1,8 @@
 import type {
     ShareDownloadWorkerReply,
     ShareDownloadWorkerRequest
-} from './share-download-protocol';
-import { ShareDownloadWriter, createShareDownloadSink } from './share-download-writer';
+} from '#browser/share-download-protocol';
+import { ShareDownloadWriter, createShareDownloadSink } from '#browser/share-download-writer';
 import { Err } from 'results-ts';
 
 const SAVE_FAILED = {

@@ -10,10 +10,10 @@ import {
 import {
     createThrottleCoordinator,
     downloadBmp,
-    mutatePhotos
+    mutatePhotos,
+    type ChunkMetadataStore
 } from '@madkarmaa/phodrive-core/server/photos';
 import { FileActionKind, type RemoteBmp } from '@madkarmaa/phodrive-core/models';
-import type { ChunkMetadataStore } from '@madkarmaa/phodrive-core/server/photos';
 import { bmpResponse, downloadFixture } from '../helpers/download';
 import { asyncOk, serveBmps } from '../helpers/photos-mock';
 

@@ -2,7 +2,7 @@ import type { AsyncResult } from 'results-ts';
 import type { RemoteBmp } from '../../../models';
 import type { UploadedChunk } from '../../../files';
 import type { ServerError } from '../../errors';
-import { splitBmpByteLength } from '../../bmp';
+import { splitBmpByteLength } from '../../bmp/index';
 import type { LibraryCandidate } from './metadata';
 
 /** Bytes-derived fields that can be reused without probing the stored BMP again. */

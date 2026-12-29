@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Err, Ok, type AsyncResult } from 'results-ts';
 import type { CreateShareRequest } from '@madkarmaa/phodrive-core/models';
-import type { FileGroup } from '@madkarmaa/phodrive-core/file-groups';
+import type { FileGroup } from '@madkarmaa/phodrive-core/files';
 import type { ServerError } from '@madkarmaa/phodrive-core/server/errors';
 import { createThrottleCoordinator } from '@madkarmaa/phodrive-core/server/photos';
 import type { SnapshotFile } from '@madkarmaa/phodrive-core/server/photos/shares';

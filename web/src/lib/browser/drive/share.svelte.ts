@@ -1,5 +1,5 @@
 import type { CreateShareRequest, ShareSummary } from '@madkarmaa/phodrive-core/models';
-import type { FileGroup } from '@madkarmaa/phodrive-core/file-groups';
+import type { FileGroup } from '@madkarmaa/phodrive-core/files';
 import { createShareRequest } from '#browser/shares';
 import type { DriveContext } from '#browser/drive/context.svelte';
 import { DriveShares } from '#browser/drive/shares.svelte';

@@ -1,8 +1,8 @@
 import type { ProcessingMode } from '@madkarmaa/phodrive-core/models';
 import type { UploadJob } from '#browser/files';
-import { uploadBatch } from './actions';
-import type { DriveLibrary } from './library.svelte';
-import type { UploadQueue } from './upload-plan';
+import { uploadBatch } from '#browser/drive/actions';
+import type { DriveLibrary } from '#browser/drive/library.svelte';
+import type { UploadQueue } from '#browser/drive/upload-plan';
 
 type QueueRun = {
     queue: UploadQueue;

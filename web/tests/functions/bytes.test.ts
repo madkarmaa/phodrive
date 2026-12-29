@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { handleBytes } from '../../functions/_lib/bytes';
 import { MEDIA_HOSTS, readCapability } from '../../functions/_lib/capability';
-import { MEDIA_HOSTS as PRODUCER_HOSTS } from '../../../core/src/server/photos/download';
+import { MEDIA_HOSTS as PRODUCER_HOSTS } from '@madkarmaa/phodrive-core/server/photos';
 import { encodeCapability } from '../../../server/src/shares/capability';
 import {
     KEY,
