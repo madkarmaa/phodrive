@@ -163,7 +163,7 @@ test('reloadContext waits for uploads and file actions before changing the libra
     expect(drive.context.current).toEqual(originalContext);
 
     drive.busy = false;
-    drive.fileAction = { fileId: 'b'.repeat(64), kind: FileActionKind.Download };
+    drive.fileAction = { fileKey: 'b'.repeat(64), kind: FileActionKind.Download };
     await drive.reloadContext();
     expect(contextLoad).not.toHaveBeenCalled();
     expect(drive.context.current).toEqual(originalContext);

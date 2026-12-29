@@ -155,7 +155,7 @@ export function sortFiles(files: readonly FileGroup[], order: FileSort): FileGro
     return files.toSorted(SORT_COMPARATORS[order]);
 }
 
-export type FileAction = { fileId: string; kind: FileActionKind };
+export type FileAction = { fileKey: string; kind: FileActionKind };
 
 const DAY_MS = 86_400_000;
 

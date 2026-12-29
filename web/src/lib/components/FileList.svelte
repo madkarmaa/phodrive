@@ -160,7 +160,7 @@
                         {disabled}
                         compact
                         {trash}
-                        working={action?.fileId === item.fileId ? action.kind : null}
+                        working={action?.fileKey === fileKey(item) ? action.kind : null}
                         {ondownload}
                         {onshare}
                         {ondelete}

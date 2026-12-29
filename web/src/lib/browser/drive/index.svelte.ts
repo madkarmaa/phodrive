@@ -5,7 +5,7 @@ import {
     ThemeSchema,
     type PreferencesDefaults
 } from '@madkarmaa/phodrive-core/models';
-import { type FileAction, type FileGroup } from '@madkarmaa/phodrive-core/files';
+import { fileKey, type FileAction, type FileGroup } from '@madkarmaa/phodrive-core/files';
 import { useAutomaticRefresh } from '#browser/drive/refresh.svelte';
 import { DriveAccount } from '#browser/drive/account.svelte';
 import { DriveContextState } from '#browser/drive/context.svelte';
@@ -231,7 +231,7 @@ export class DriveController {
             this.locations.select(item, false);
             this.trashSelection.select(item, false);
         }
-        this.fileAction = { fileId: item.fileId, kind: action };
+        this.fileAction = { fileKey: fileKey(item), kind: action };
         this.feedbackMessage = '';
 
         const result = await runFileAction(item, action, {

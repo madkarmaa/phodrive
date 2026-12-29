@@ -41,7 +41,7 @@
             <FileCard
                 {item}
                 {disabled}
-                working={action?.fileId === item.fileId ? action.kind : null}
+                working={action?.fileKey === fileKey(item) ? action.kind : null}
                 {onopen}
                 {ondownload}
                 {onshare}
