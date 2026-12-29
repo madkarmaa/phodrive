@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { Err, Ok } from 'results-ts';
 import type { UploadJob } from '@madkarmaa/phodrive-core/browser/upload/jobs';
 import { transferFiles } from '@madkarmaa/phodrive-core/browser/upload';
+import type { ChunkTransport } from '@madkarmaa/phodrive-core/browser/upload/request';
 import type { Fetcher } from '@madkarmaa/phodrive-core/server/fetcher';
 import {
     createThrottleCoordinator,
     type ThrottleCoordinator
 } from '@madkarmaa/phodrive-core/server/photos/throttle';
 import { localChunkTransport } from '@madkarmaa/phodrive-core/node/upload';
-import { UploadJobStatus } from '@madkarmaa/phodrive-core/models';
+import { UploadEventType, UploadJobStatus, UploadPhase } from '@madkarmaa/phodrive-core/models';
 import { photosUploadHarness } from '../helpers/photos-harness';
 import { TEST_ACCOUNT } from '../helpers/upload';
 
@@ -138,4 +140,40 @@ test('an already-cancelled upload never starts a Google request', async () => {
         status: UploadJobStatus.Error,
         message: 'Upload cancelled.'
     });
+});
+
+test('a chunk that was partly sent and is then found stored still completes', async () => {
+    const google = localChunkTransport(TEST_ACCOUNT, photosUploadHarness({ duplicate: true }));
+    const jobs: UploadJob[] = [];
+    let attempts = 0;
+    const limitedOnce: ChunkTransport = (chunk, onEvent) => {
+        if (attempts++) return google(chunk, onEvent);
+
+        const { total } = jobs.at(-1)!.progress;
+        const progress = {
+            phase: UploadPhase.Uploading,
+            completed: 500,
+            reused: 0,
+            total
+        } as const;
+
+        return Ok(undefined).andThenAsync(async () =>
+            onEvent({ type: UploadEventType.Progress, id: 0, progress }).andThen(() =>
+                Err({ code: 'THROTTLED', message: 'limited', retryAfterSeconds: 1 } as const)
+            )
+        );
+    };
+
+    const uploaded = await transferFiles(
+        [new File(['throttle me'], 'throttle.bin')],
+        TEST_ACCOUNT.email,
+        1,
+        (job) => jobs.push(job),
+        () => {},
+        limitedOnce
+    );
+
+    expect(uploaded.isOk()).toBe(true);
+    expect(attempts).toBe(2);
+    expect(jobs.at(-1)).toMatchObject({ status: UploadJobStatus.Complete });
 });

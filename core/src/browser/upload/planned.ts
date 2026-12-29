@@ -79,8 +79,13 @@ function fileProgress({ headers, sizes }: UploadPlan, id: number, handle: EventH
             existing: number,
             retryAfterSeconds?: number
         ) => {
-            sent[chunkIndex] = Math.max(sent[chunkIndex] ?? 0, completed);
-            reused[chunkIndex] = Math.max(reused[chunkIndex] ?? 0, existing);
+            const alreadySent = Math.max(sent[chunkIndex] ?? 0, completed);
+            sent[chunkIndex] = alreadySent;
+            // A retry can find a partly sent chunk already stored; its bytes must not count twice.
+            reused[chunkIndex] = Math.min(
+                (sizes[chunkIndex] ?? 0) - alreadySent,
+                Math.max(reused[chunkIndex] ?? 0, existing)
+            );
             report(retryAfterSeconds);
         }
     };
