@@ -1,21 +1,38 @@
-<script lang="ts">
+<script lang="ts" module>
     import { browser } from '$app/env';
+    import { createSubscriber } from 'svelte/reactivity';
 
+    let sharedFormatter = new Intl.DateTimeFormat(browser ? navigator.languages : undefined);
+
+    const subscribeLanguage = createSubscriber((update) => {
+        if (!browser) return;
+
+        const onLanguageChange = () => {
+            sharedFormatter = new Intl.DateTimeFormat(navigator.languages);
+            update();
+        };
+        window.addEventListener('languagechange', onLanguageChange);
+
+        return () => window.removeEventListener('languagechange', onLanguageChange);
+    });
+
+    function dateFormatter(): Intl.DateTimeFormat {
+        subscribeLanguage();
+
+        return sharedFormatter;
+    }
+</script>
+
+<script lang="ts">
     interface Props {
         timestamp: number;
     }
 
     let { timestamp }: Props = $props();
-    let languages = $state.raw<readonly string[] | undefined>(
-        browser ? navigator.languages : undefined
-    );
-    const formatter = $derived(new Intl.DateTimeFormat(languages));
     const date = $derived(new Date(timestamp));
     const validDate = $derived(Number.isFinite(date.getTime()));
 </script>
 
-<svelte:window onlanguagechange={() => (languages = navigator.languages)} />
-
 <time datetime={validDate ? date.toISOString() : undefined}>
-    {validDate ? formatter.format(date) : 'Invalid date'}
+    {validDate ? dateFormatter().format(date) : 'Invalid date'}
 </time>
