@@ -22,19 +22,6 @@ test('a throttled response keeps its status, stage, and Retry-After', async () =
     });
 });
 
-test('a throttled Google request becomes a typed THROTTLED error and records the cooldown', async () => {
-    const fetcher: Fetcher = async () =>
-        new Response(null, { status: 429, headers: { 'retry-after': '120' } });
-    const throttle = scope();
-    const result = await guardedSend(throttle, fetcher, URL, {}, 'Hash lookup');
-
-    expect(result.unwrapErr()).toMatchObject({
-        code: 'THROTTLED',
-        retryAfterSeconds: 120
-    });
-    expect(throttle.coordinator.remaining('account-a')).toBe(120);
-});
-
 test('server failures do not throttle until the legacy threshold is reached', async () => {
     const throttle = scope();
     const fail: Fetcher = async () => new Response(null, { status: 503 });

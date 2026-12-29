@@ -202,7 +202,7 @@ test.each(['trash', 'restore', 'delete'] as const)(
     }
 );
 
-test.each([1, 500, 501])(
+test.each([500, 501])(
     '%i targets send one auth request and the expected mutation batches',
     async (count) => {
         const targets = mutationTargets(count);

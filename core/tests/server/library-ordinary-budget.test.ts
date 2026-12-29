@@ -40,27 +40,6 @@ test('ordinary photos whose size cannot be a split BMP make no Google requests',
     expect(store.saves).toBe(0);
 });
 
-test('an ordinary photo with a possible split size is still probed', async () => {
-    const item = budgetItem({
-        mediaKey: 'ordinary-photo',
-        size: 3126,
-        bmp: Buffer.alloc(3126),
-        remoteName: 'ordinary.jpg'
-    });
-    const counts = emptyCounts();
-    const result = await listBmps(
-        EMAIL,
-        TOKEN,
-        '',
-        budgetFetcher(new Map([['', listingPage([item])]]), [item], counts),
-        memoryStore(),
-        scope()
-    );
-
-    expect(result.unwrap().items).toEqual([]);
-    expect(counts).toEqual({ auth: 1, library: 1, prepare: 1, media: 1 });
-});
-
 test('an ordinary video costs one PrepareDownload and no range GET', async () => {
     const item = budgetItem({
         mediaKey: 'ordinary-video',

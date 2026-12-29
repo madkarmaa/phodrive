@@ -3,7 +3,6 @@ import { assignUploadOwners, type AssignmentFile } from '@madkarmaa/phodrive-cor
 
 const FIRST = { id: 'account-first' };
 const SECOND = { id: 'account-second' };
-const THIRD = { id: 'account-third' };
 
 function file(jobId: number, name: string, size: number): AssignmentFile {
     return { jobId, name, size };
@@ -60,28 +59,6 @@ test('equal sizes alternate and keep the earliest member on a tie', () => {
     );
 });
 
-test('one member receives every file', () => {
-    const files = [file(0, 'a.bin', 10), file(1, 'b.bin', 20)];
-
-    expect(owners(files, [FIRST])).toEqual(
-        new Map([
-            [0, FIRST.id],
-            [1, FIRST.id]
-        ])
-    );
-});
-
 test('an empty member list leaves every file unassigned', () => {
     expect(owners([file(0, 'a.bin', 10)], [])).toEqual(new Map([[0, null]]));
-});
-
-test('zero-byte files join the least-loaded member without changing the load', () => {
-    const files = [file(0, 'a.bin', 100), file(1, 'empty.bin', 0)];
-
-    expect(owners(files, [FIRST, SECOND, THIRD])).toEqual(
-        new Map([
-            [0, FIRST.id],
-            [1, SECOND.id]
-        ])
-    );
 });

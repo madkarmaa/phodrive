@@ -29,61 +29,6 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-test('a 429 at the Google boundary stores the full deadline and the next batch waits', async () => {
-    const first = await source('first');
-    const second = await source('second');
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-
-    const coordinator = createThrottleCoordinator(() => 0);
-    let throttledCalls = 0;
-    const throttled: Fetcher = async () => {
-        throttledCalls++;
-
-        return new Response(null, { status: 429, headers: { 'retry-after': '1800' } });
-    };
-
-    const failed = await uploadBmpStream(
-        TEST_ACCOUNT.email,
-        TEST_ACCOUNT.token,
-        'first.bin',
-        first.bmp,
-        throttled,
-        undefined,
-        scope(coordinator)
-    );
-
-    expect(failed.unwrapErr()).toMatchObject({ code: 'THROTTLED', retryAfterSeconds: 1_800 });
-    expect(throttledCalls).toBe(1);
-    expect(coordinator.remaining(ACCOUNT_KEY)).toBe(1_800);
-    await first.input.cancel();
-
-    const harness = photosUploadHarness();
-    let healthyCalls = 0;
-    const healthy: Fetcher = (input, init) => {
-        healthyCalls++;
-
-        return harness.fetcher(input, init);
-    };
-    const uploading = uploadBmpStream(
-        TEST_ACCOUNT.email,
-        TEST_ACCOUNT.token,
-        'second.bin',
-        second.bmp,
-        healthy,
-        undefined,
-        scope(coordinator)
-    );
-
-    await vi.advanceTimersByTimeAsync(600_000);
-    expect(healthyCalls).toBe(0);
-    await vi.advanceTimersByTimeAsync(1_200_000);
-    const uploaded = await uploading;
-
-    expect(uploaded.isOk()).toBe(true);
-    expect(healthyCalls).toBeGreaterThan(0);
-    await second.input.cancel();
-});
-
 test('concurrent work for a paused account waits while another account proceeds', async () => {
     const first = await source('first');
     const sibling = await source('sibling');

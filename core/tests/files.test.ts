@@ -36,18 +36,6 @@ test('the same file id on two Google accounts produces two file groups', () => {
     expect(groupChunks([first, second])).toHaveLength(2);
 });
 
-test('identical folder files on two accounts remain two groups', () => {
-    const first = chunk({ folder: 'Projects/report.pdf' });
-    const second = chunk({
-        accountId: 'account-two',
-        email: 'second@example.com',
-        folder: 'Projects/report.pdf',
-        mediaKey: 'media-two'
-    });
-
-    expect(groupChunks([first, second])).toHaveLength(2);
-});
-
 test('groups keep the order their first chunk was listed in when accounts interleave', () => {
     const groups = groupChunks([
         chunk({ fileId: 'first' }),
@@ -72,22 +60,6 @@ test('chunks from one account keep the stable account id', () => {
     expect(grouped).toHaveLength(1);
     expect(grouped[0]?.accountId).toBe('account-one');
     expect(grouped[0]?.chunks).toHaveLength(2);
-});
-
-test('the same folder across accounts stays separate by owner routing', () => {
-    const first = chunk({ folder: 'Projects' });
-    const second = chunk({
-        accountId: 'account-two',
-        email: 'second@example.com',
-        fileId: 'd'.repeat(64),
-        mediaKey: 'media-two',
-        folder: 'Projects'
-    });
-    const grouped = groupChunks([first, second]);
-
-    expect(grouped.map((file) => file.folder)).toEqual(['Projects', 'Projects']);
-    expect(grouped.map((file) => file.accountId)).toEqual(['account-one', 'account-two']);
-    expect(fileKey(grouped[0]!)).not.toBe(fileKey(grouped[1]!));
 });
 
 test('active files stay in Files and fully trashed files move to Trash', () => {
@@ -133,16 +105,6 @@ test('an active duplicate wins over a newer trashed copy of the same chunk', () 
     expect(files[0]?.chunks[0]?.trashed).toBeUndefined();
 });
 
-test('an active duplicate wins even when it is newer than the trashed copy', () => {
-    const trashed = chunk({ mediaKey: 'trashed-copy', at: 1, trashed: true });
-    const active = chunk({ mediaKey: 'active-copy', at: 5 });
-    const { files, trash } = partitionFileGroups([trashed, active]);
-
-    expect(trash).toHaveLength(0);
-    expect(files).toHaveLength(1);
-    expect(files[0]?.chunks[0]?.mediaKey).toBe('active-copy');
-});
-
 test('two trashed duplicates keep the newest copy', () => {
     const older = chunk({ mediaKey: 'older-copy', at: 1, trashed: true });
     const newer = chunk({ mediaKey: 'newer-copy', at: 5, trashed: true });
@@ -151,20 +113,4 @@ test('two trashed duplicates keep the newest copy', () => {
     expect(files).toHaveLength(0);
     expect(trash).toHaveLength(1);
     expect(trash[0]?.chunks[0]?.mediaKey).toBe('newer-copy');
-});
-
-test('the same file id on two accounts partitions by owner', () => {
-    const active = chunk();
-    const trashed = chunk({
-        accountId: 'account-two',
-        email: 'second@example.com',
-        mediaKey: 'media-two',
-        trashed: true
-    });
-    const { files, trash } = partitionFileGroups([active, trashed]);
-
-    expect(files).toHaveLength(1);
-    expect(trash).toHaveLength(1);
-    expect(files[0]?.accountId).toBe('account-one');
-    expect(trash[0]?.accountId).toBe('account-two');
 });

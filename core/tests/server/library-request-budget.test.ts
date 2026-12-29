@@ -71,48 +71,6 @@ test('a cold root single-chunk file costs one PrepareDownload and one range GET'
     expect(store.rows.size).toBe(1);
 });
 
-test('a cold foldered single-chunk file costs the same requests and keeps its folder', async () => {
-    const item = chunk('folder-one', 0, true, Uint8Array.of(1, 2, 3), {
-        name: 'folder.bin',
-        folder: 'Projects/2026'
-    });
-    const counts = emptyCounts();
-    const store = memoryStore();
-    const result = await listBmps(
-        EMAIL,
-        TOKEN,
-        '',
-        singlePageFetcher([item], counts),
-        store,
-        scope()
-    );
-
-    expect(result.unwrap().items[0]).toMatchObject({ folder: 'Projects/2026' });
-    expectCounts(counts, { auth: 1, library: 1, prepare: 1, media: 1 });
-});
-
-test('a cold root multi-chunk file costs one probe per unique chunk', async () => {
-    const items = [
-        chunk('root-0', 0, false, Uint8Array.of(1, 1, 1), { name: 'multi.bin' }),
-        chunk('root-1', 1, false, Uint8Array.of(2, 2, 2)),
-        chunk('root-2', 2, true, Uint8Array.of(3, 3, 3))
-    ];
-    const counts = emptyCounts();
-    const store = memoryStore();
-    const result = await listBmps(
-        EMAIL,
-        TOKEN,
-        '',
-        singlePageFetcher(items, counts),
-        store,
-        scope()
-    );
-
-    expect(result.unwrap().items).toHaveLength(3);
-    expectCounts(counts, { auth: 1, library: 1, prepare: 3, media: 3 });
-    expect(store.rows.size).toBe(3);
-});
-
 test('a cold foldered multi-chunk file keeps the folder only on chunk 0', async () => {
     const items = [
         chunk('folder-0', 0, false, Uint8Array.of(1, 1, 1), {

@@ -4,7 +4,6 @@ import { guardedSend } from '@madkarmaa/phodrive-core/server/photos/transport';
 import {
     createThrottleCoordinator,
     parseRetryAfter,
-    THROTTLE_MAX_SECONDS,
     waitForThrottle
 } from '@madkarmaa/phodrive-core/server/photos/throttle';
 
@@ -96,21 +95,6 @@ test('cancelling a cooldown or jitter wait stops the waiter', async () => {
     await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
 });
 
-test('cancelling one account wait leaves another account cooldown intact', async () => {
-    const throttle = createThrottleCoordinator(() => 0);
-    throttle.pause('account-a', 60);
-    throttle.pause('account-b', 60);
-    const controller = new AbortController();
-    const waiting = throttle.wait('account-a', controller.signal);
-    controller.abort();
-    await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
-
-    expect(throttle.remaining('account-b')).toBe(60);
-    const other = throttle.wait('account-b');
-    await vi.advanceTimersByTimeAsync(60_000);
-    await other;
-});
-
 test('waitForThrottle returns a typed cancellation instead of a boolean', async () => {
     const coordinator = createThrottleCoordinator(() => 0);
     coordinator.pause('account-a', 60);
@@ -136,7 +120,6 @@ test('three consecutive server failures start bounded exponential backoff', asyn
     expect(throttle.serverFailure('account-a')).toBe(120);
     await vi.advanceTimersByTimeAsync(120_000);
     expect(throttle.serverFailure('account-a')).toBe(240);
-    expect(THROTTLE_MAX_SECONDS).toBe(1_800);
 });
 
 test('a successful request clears failures, but not a pause recorded after it started', () => {

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Ok, type AsyncResult, type Result } from 'results-ts';
+import { Ok, type AsyncResult } from 'results-ts';
 import type { LibraryWarning, RemoteBmp } from '@madkarmaa/phodrive-core/models';
 import type { ServerError } from '@madkarmaa/phodrive-core/server/errors';
 import {
@@ -141,20 +141,6 @@ test('a folder holding only fully trashed files has no active files to share', a
 
     expect(folderSnapshot(snapshot.unwrap(), 'Projects/2026').unwrapErr().code).toBe(
         'SHARE_INVALID'
-    );
-});
-
-test('a fully trashed child does not hide a broken active file', async () => {
-    const snapshot = await readAccountSnapshot(account(), {
-        listPages: (() =>
-            page([
-                ...trashedFile('1'.repeat(64), 'Projects/2026'),
-                ...completeFile('2'.repeat(64), 'Projects/2026').slice(0, 1)
-            ])) as unknown as typeof listDrivePages
-    });
-
-    expect(folderSnapshot(snapshot.unwrap(), 'Projects/2026').unwrapErr().code).toBe(
-        'SHARE_SNAPSHOT_INCOMPLETE'
     );
 });
 

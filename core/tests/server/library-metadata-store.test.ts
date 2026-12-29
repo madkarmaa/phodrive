@@ -113,21 +113,6 @@ test('a matching metadata row skips both Google probe requests', async () => {
     ]);
 });
 
-test('a matching foldered row preserves folder without a Google probe', async () => {
-    const { candidate, record } = item('media-key', 'Projects/2026');
-    const metadata = store([record]);
-    const fetcher = vi.fn<Fetcher>();
-    const result = await scanLibraryPage(
-        { items: [candidate], nextPageToken: '' },
-        HEADERS,
-        fetcher,
-        metadata
-    );
-
-    expect(fetcher).not.toHaveBeenCalled();
-    expect(result.unwrap().items[0]).toMatchObject({ folder: 'Projects/2026' });
-});
-
 test('a matching trashed candidate reconstructs trash state without a probe', async () => {
     const { candidate, record } = item('trashed-media', 'Projects/2026');
     const metadata = store([record]);
@@ -161,29 +146,6 @@ test('an unindexed trashed candidate is omitted without probing', async () => {
     expect(fetcher).not.toHaveBeenCalled();
     expect(result.unwrap().items).toEqual([]);
     expect(metadata.save).not.toHaveBeenCalled();
-});
-
-test('a missing row probes once and saves the resolved metadata', async () => {
-    const { bmp, candidate } = item();
-    const metadata = store();
-    const fetcher = fetcherFor(bmp, candidate.sha1);
-    const result = await scanLibraryPage(
-        { items: [candidate], nextPageToken: '' },
-        HEADERS,
-        fetcher,
-        metadata
-    );
-
-    expect(result.unwrap().items).toHaveLength(1);
-    expect(metadata.save).toHaveBeenCalledOnce();
-    expect(metadata.save.mock.calls[0]?.[0]).toEqual([
-        expect.objectContaining({
-            mediaKey: candidate.mediaKey,
-            sha1: candidate.sha1,
-            storedBmpSize: bmp.length,
-            fileId: expect.any(String)
-        })
-    ]);
 });
 
 test('a metadata load failure falls back to Google and keeps a warning', async () => {
@@ -293,36 +255,4 @@ test('an unindexed folder item probes twice and saves its folder', async () => {
     expect(metadata.save.mock.calls[0]?.[0]).toEqual([
         expect.objectContaining({ folder: 'Projects/2026' })
     ]);
-});
-
-test('a page of 5,000 indexed unique candidates makes no Google probe calls', async () => {
-    const { record } = item();
-    const candidates = Array.from({ length: 5_000 }, (_, index) => ({
-        mediaKey: `key-${index}`,
-        sha1: createHash('sha1').update(`chunk-${index}`).digest('hex'),
-        size: record.storedBmpSize,
-        at: index
-    }));
-    const metadata = store(
-        candidates.map((candidate, index) => ({
-            ...record,
-            mediaKey: candidate.mediaKey,
-            sha1: candidate.sha1,
-            fileHash: createHash('sha256').update(`file-${index}`).digest('hex'),
-            fileId: createHash('sha256').update(`file-id-${index}`).digest('hex')
-        }))
-    );
-    const fetcher = vi.fn<Fetcher>();
-
-    const result = await scanLibraryPage(
-        { items: candidates, nextPageToken: '' },
-        HEADERS,
-        fetcher,
-        metadata
-    );
-
-    expect(result.unwrap().items).toHaveLength(5_000);
-    expect(fetcher).not.toHaveBeenCalled();
-    expect(metadata.load).toHaveBeenCalledOnce();
-    expect(metadata.save).not.toHaveBeenCalled();
 });

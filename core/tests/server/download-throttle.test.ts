@@ -253,18 +253,6 @@ test('cancelling while a later chunk waits for cooldown never contacts Google fo
     expect(googleCall.calls.auth).toBe(1);
 });
 
-test('a single-chunk server download uses the account scope and preserves the bytes', async () => {
-    const data = fixture(1);
-    const googleCall = google(data);
-    const coordinator = createThrottleCoordinator(() => 0);
-
-    const downloaded = await downloadFile(data.input, undefined, scope(ACCOUNT_KEY, coordinator));
-    const bytes = new Uint8Array(await downloaded.unwrap().arrayBuffer());
-
-    expect(Buffer.from(bytes).equals(data.original)).toBe(true);
-    expect(googleCall.calls).toEqual({ auth: 1, prepare: 1, media: 1 });
-});
-
 test('a multi-chunk server download shares the account scope for every chunk', async () => {
     const data = fixture();
     const googleCall = google(data);

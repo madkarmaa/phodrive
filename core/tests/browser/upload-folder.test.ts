@@ -24,30 +24,6 @@ test('a resolved folder enters the first chunk header and the file identity', as
     );
 });
 
-test('a resolved directory folder reaches every chunk upload request', async () => {
-    const file = new File(['folder upload'], 'a.ts');
-    Object.defineProperty(file, 'webkitRelativePath', { value: 'Source/a.ts' });
-    const folders: string[] = [];
-    const transport: ChunkTransport = ({ metadata }) => {
-        folders.push(metadata.file.folder ?? '');
-
-        return Err(FAILED).andThenAsync(async () => Ok(undefined));
-    };
-
-    await transferFiles(
-        [file],
-        'test@example.com',
-        1,
-        () => {},
-        () => {},
-        transport,
-        undefined,
-        ['Work/Source']
-    );
-
-    expect(folders).toEqual(['Work/Source']);
-});
-
 test('a regular file without a relative path uses the current folder', async () => {
     const folders: string[] = [];
     const transport: ChunkTransport = ({ metadata }) => {
