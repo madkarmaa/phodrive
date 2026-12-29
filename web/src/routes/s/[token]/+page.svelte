@@ -1,8 +1,10 @@
 <script lang="ts">
     import { page } from '$app/state';
+    import { folderTrail } from '@madkarmaa/phodrive-core/files';
     import { Button, LoadingIndicator } from 'noph-ui';
     import prettyBytes from 'pretty-bytes';
     import { PublicShareViewer, WHOLE_SHARE } from '#browser/share-viewer.svelte';
+    import { plural } from '#lib/text';
     import IconFolder from '~icons/material-symbols/folder-outline';
     import IconDescription from '~icons/material-symbols/description-outline';
     import IconDownload from '~icons/material-symbols/download';
@@ -39,13 +41,7 @@
             ? viewer.manifest.files.filter((file) => file.relativeFolder === viewer.folder)
             : []
     );
-    const trail = $derived(
-        viewer.folder
-            ? viewer.folder
-                  .split('/')
-                  .map((name, index, all) => ({ name, path: all.slice(0, index + 1).join('/') }))
-            : []
-    );
+    const trail = $derived(folderTrail(viewer.folder));
     const title = $derived(viewer.manifest?.name ?? 'Phodrive share');
     const percent = $derived(
         viewer.progress.total ? Math.round((viewer.progress.done / viewer.progress.total) * 100) : 0
@@ -63,8 +59,7 @@
             <h1 class="m-0 mt-1 truncate text-2xl font-medium">{title}</h1>
             {#if viewer.manifest?.kind === 'folder'}
                 <p class="m-0 mt-1 text-sm text-muted">
-                    {viewer.manifest.files.length}
-                    {viewer.manifest.files.length === 1 ? 'file' : 'files'}, {prettyBytes(
+                    {plural(viewer.manifest.files.length, 'file')}, {prettyBytes(
                         viewer.manifest.files.reduce((sum, file) => sum + file.size, 0)
                     )}
                 </p>
@@ -147,7 +142,7 @@
                                         >{entry.name}</span
                                     >
                                     <span class="block text-xs text-muted"
-                                        >{entry.count} {entry.count === 1 ? 'file' : 'files'}</span
+                                        >{plural(entry.count, 'file')}</span
                                     >
                                 </span>
                             </button>

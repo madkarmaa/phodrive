@@ -32,7 +32,7 @@ export const FILE_SORT_KEY = 'phodrive-sort';
 export const FILE_LAYOUT_KEY = 'phodrive-layout';
 export const REFRESH_INTERVAL_KEY = 'phodrive-refresh-interval';
 export const CONCURRENT_WORKERS_KEY = 'phodrive-concurrent-workers';
-export const DRIVE_CONTEXT_KEY = 'phodrive-drive-context';
+const DRIVE_CONTEXT_KEY = 'phodrive-drive-context';
 /** Earlier versions kept Google accounts and their tokens here; the server holds them now. */
 export const LEGACY_CREDENTIAL_KEYS = ['accounts', 'selectedAccount'] as const;
 export const NEXT_THEME: Record<ThemeMode, ThemeMode> = {
@@ -41,7 +41,7 @@ export const NEXT_THEME: Record<ThemeMode, ThemeMode> = {
     [ThemeMode.Dark]: ThemeMode.Auto
 };
 
-export const DriveContextSelectionSchema = z.object({
+const DriveContextSelectionSchema = z.object({
     kind: z.enum(['account', 'group']),
     id: z.string().min(1)
 });

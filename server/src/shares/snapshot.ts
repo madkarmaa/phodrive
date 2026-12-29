@@ -1,4 +1,3 @@
-import { and, asc, eq } from 'drizzle-orm';
 import { Err, Ok, type AsyncResult, type Result } from 'results-ts';
 import type { CreateShareRequest } from '@madkarmaa/phodrive-core/models';
 import {
@@ -14,9 +13,9 @@ import { SERVER_ERRORS, type ServerError } from '@madkarmaa/phodrive-core/server
 import type { ServerContext } from '../context';
 import { createChunkMetadataStore } from '../chunk-metadata';
 import { applyFileLocations } from '../file-locations';
-import { googleAccount, googleAccountGroupMember } from '../db/schema';
 import { AUTH_ERRORS } from '../errors';
 import { readGoogleAccount } from '../google';
+import { readGroupMembers } from '../groups';
 import type { DraftFile, DraftSource, ShareError } from './repository';
 
 export type ShareSnapshot = {
@@ -32,23 +31,7 @@ function groupMembers(
 ): AsyncResult<Member[], ShareError> {
     return Ok(undefined).andThenAsync<Member[], ShareError>(async () => {
         try {
-            const members = await context.db
-                .select({ id: googleAccount.id, email: googleAccount.email })
-                .from(googleAccountGroupMember)
-                .innerJoin(
-                    googleAccount,
-                    and(
-                        eq(googleAccount.userId, googleAccountGroupMember.userId),
-                        eq(googleAccount.id, googleAccountGroupMember.googleAccountId)
-                    )
-                )
-                .where(
-                    and(
-                        eq(googleAccountGroupMember.userId, userId),
-                        eq(googleAccountGroupMember.groupId, groupId)
-                    )
-                )
-                .orderBy(asc(googleAccount.email), asc(googleAccount.id));
+            const members = await readGroupMembers(context.db, userId, groupId);
 
             return members.length ? Ok(members) : Err(AUTH_ERRORS.GROUP_MEMBER_INVALID);
         } catch {

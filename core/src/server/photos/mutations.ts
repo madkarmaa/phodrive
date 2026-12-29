@@ -179,7 +179,6 @@ export function mutatePhotos<T extends MutationTarget>(
                             }
                         }
 
-                        if (failure) break;
                         if (applied.length !== batch.length) {
                             failure = SERVER_ERRORS.MUTATION_PARTIAL;
                             break;

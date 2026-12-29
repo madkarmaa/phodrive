@@ -13,8 +13,6 @@ import {
     restoreFile
 } from '@madkarmaa/phodrive-core/server/files';
 import { downloadBmp, listDrivePages } from '@madkarmaa/phodrive-core/server/photos';
-import { SERVER_ERRORS, type ServerError } from '@madkarmaa/phodrive-core/server/errors';
-import { Err, Ok } from 'results-ts';
 import { fileUploadStream, receiveFileUpload } from '@madkarmaa/phodrive-core/server/upload/file';
 import { receiveUpload } from '@madkarmaa/phodrive-core/server/upload/input';
 import { uploadStream } from '@madkarmaa/phodrive-core/server/upload/stream';
@@ -105,10 +103,6 @@ export function driveRoutes(context: ServerContext) {
                                 jsonResponse
                             );
                         }
-                        default:
-                            return Ok(undefined).andThenAsync<Response, ServerError>(async () =>
-                                Err(SERVER_ERRORS.INVALID_FILE_METADATA)
-                            );
                     }
                 })
                 .match({ Ok: (response) => response, Err: errorResponse });

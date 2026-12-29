@@ -4,7 +4,7 @@ import type { DraftSource, ShareError } from './repository';
 
 export const MAX_SHARE_FILES = 500;
 export const MAX_SHARE_CHUNKS = 2048;
-export const MAX_MANIFEST_BYTES = 256 * 1024;
+const MAX_MANIFEST_BYTES = 256 * 1024;
 
 export function checkSnapshotLimits(
     name: string,

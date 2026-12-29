@@ -3,6 +3,7 @@ import {
     type GoogleAccountSummary,
     type ProcessingMode
 } from '@madkarmaa/phodrive-core/models';
+import { uploadBatch } from '#browser/drive/actions';
 import type { DriveContextState } from '#browser/drive/context.svelte';
 import type { DriveLibrary } from '#browser/drive/library.svelte';
 import type { DriveSettings } from '#browser/drive/settings.svelte';
@@ -10,7 +11,6 @@ import { createUploadJobs, type UploadJob } from '#browser/files';
 import { failUnfinishedJobs, replaceJob } from '#browser/drive/chunks';
 import { planUploads, type UploadQueue } from '#browser/drive/upload-plan';
 import { retryTarget } from '#browser/drive/upload-retry';
-import { runUploadQueue } from '#browser/drive/upload-queue';
 import { uploadWarningMessage } from '#browser/drive/upload-warning';
 
 export class DriveUploads {
@@ -119,12 +119,15 @@ export class DriveUploads {
 
         try {
             await Promise.all(
-                queues.map((queue) =>
-                    runUploadQueue({
-                        queue,
+                queues.map(async (queue) => {
+                    const uploaded = await uploadBatch({
+                        files: queue.files,
+                        account: queue.account,
                         workers: this.settings.concurrentWorkers,
                         processing: this.processing,
                         library: this.library,
+                        jobIds: queue.jobIds,
+                        folders: queue.folders,
                         retryId,
                         signal: controller.signal,
                         onJob: (job, id) => {
@@ -134,13 +137,13 @@ export class DriveUploads {
                                 const warning = uploadWarningMessage(job.result?.warnings);
                                 if (warning) this.feedback(warning);
                             }
-                        },
-                        onError: (message, jobIds) => {
-                            this.feedback(message);
-                            this.jobs = failUnfinishedJobs(this.jobs, message, jobIds);
                         }
-                    })
-                )
+                    });
+                    uploaded.inspectErr((error) => {
+                        this.feedback(error.message);
+                        this.jobs = failUnfinishedJobs(this.jobs, error.message, queue.jobIds);
+                    });
+                })
             );
 
             if (controller.signal.aborted)

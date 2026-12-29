@@ -24,7 +24,7 @@ export interface MoveControls {
 
 const INVALID_NAME = 'Enter a valid folder name.';
 
-export function folderName(path: string): string {
+function folderName(path: string): string {
     return path.slice(path.lastIndexOf('/') + 1);
 }
 

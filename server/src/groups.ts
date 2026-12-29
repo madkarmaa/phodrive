@@ -17,6 +17,30 @@ function groupName(value: string): Result<GroupName, AuthError> {
     return parsed.success ? Ok(parsed.data) : Err(AUTH_ERRORS.GROUP_NAME_INVALID);
 }
 
+export function readGroupMembers(
+    db: Store['db'],
+    userId: string,
+    groupId: string
+): Promise<{ id: string; email: string }[]> {
+    return db
+        .select({ id: googleAccount.id, email: googleAccount.email })
+        .from(googleAccountGroupMember)
+        .innerJoin(
+            googleAccount,
+            and(
+                eq(googleAccount.userId, googleAccountGroupMember.userId),
+                eq(googleAccount.id, googleAccountGroupMember.googleAccountId)
+            )
+        )
+        .where(
+            and(
+                eq(googleAccountGroupMember.userId, userId),
+                eq(googleAccountGroupMember.groupId, groupId)
+            )
+        )
+        .orderBy(asc(googleAccount.email), asc(googleAccount.id));
+}
+
 function readGroup(
     { db }: Store,
     userId: string,
@@ -33,23 +57,7 @@ function readGroup(
                 .limit(1);
             if (!group) return Err(AUTH_ERRORS.GROUP_NOT_FOUND);
 
-            const members = await db
-                .select({ id: googleAccount.id, email: googleAccount.email })
-                .from(googleAccountGroupMember)
-                .innerJoin(
-                    googleAccount,
-                    and(
-                        eq(googleAccount.userId, googleAccountGroupMember.userId),
-                        eq(googleAccount.id, googleAccountGroupMember.googleAccountId)
-                    )
-                )
-                .where(
-                    and(
-                        eq(googleAccountGroupMember.userId, userId),
-                        eq(googleAccountGroupMember.groupId, groupId)
-                    )
-                )
-                .orderBy(asc(googleAccount.email), asc(googleAccount.id));
+            const members = await readGroupMembers(db, userId, groupId);
 
             return Ok({ ...group, members });
         } catch {
