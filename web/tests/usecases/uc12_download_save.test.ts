@@ -4,9 +4,10 @@ import { Err, Ok } from 'results-ts';
 import { FileActionKind, type FileRequest, type RemoteBmp } from '@madkarmaa/phodrive-core/models';
 import type { FileGroup } from '@madkarmaa/phodrive-core/files';
 import { DriveController } from '#browser/drive/index.svelte';
+import { useAccount } from '../helpers/drive';
 import * as browserFiles from '#browser/files';
 import { downloadFile as downloadServerFile } from '@madkarmaa/phodrive-core/server/files';
-import { encodeSplitBmp } from '@madkarmaa/phodrive-core/server/bmp';
+import { encodeSplitBmp } from '../../../core/tests/helpers/split-bmp';
 import { downloadBmp } from '@madkarmaa/phodrive-core/server/photos';
 import { bmpResponse } from '../../../core/tests/helpers/download';
 
@@ -75,8 +76,7 @@ function requestFor(
             name,
             fileHash,
             fileId: fileHash,
-            chunks,
-            workers: 1
+            chunks
         },
         bmps
     };
@@ -126,10 +126,12 @@ test('browser save failures show an error and always clear the active file actio
 
     const drive = new DriveController('test@example.com');
     drive.initialize();
+    useAccount(drive);
     const item: FileGroup = {
         email: EMAIL,
         fileHash: 'a'.repeat(64),
         fileId: 'a'.repeat(64),
+        folder: '',
         name: 'original.bin',
         at: 1,
         chunkCount: 1,
@@ -154,10 +156,12 @@ test('failed download is surfaced and clears the active file action', async () =
 
     const drive = new DriveController('test@example.com');
     drive.initialize();
+    useAccount(drive);
     const item: FileGroup = {
         email: EMAIL,
         fileHash: 'b'.repeat(64),
         fileId: 'b'.repeat(64),
+        folder: '',
         name: 'unavailable.bin',
         at: 1,
         chunkCount: 1,

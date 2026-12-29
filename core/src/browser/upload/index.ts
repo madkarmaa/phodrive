@@ -9,9 +9,9 @@ import {
     UploadJobStatus
 } from '../../models';
 import type { ApplicationError } from '../../errors';
-import type { UploadedChunk } from '../../files';
+import { resolveFolder, resolveUploadFolder, type UploadedChunk } from '../../files';
 import { schemaResult } from '../../validation';
-import { httpChunkTransport, uploadFileRequest, type ChunkTransport } from './request';
+import { httpChunkTransportFor, uploadFileRequest, type ChunkTransport } from './request';
 import {
     createUploadJobs,
     createUploadEventHandler,
@@ -20,11 +20,14 @@ import {
 } from './jobs';
 import { prepareFile, uploadPlannedFile } from './planned';
 
+export * from './assignment';
+
 /** Reject unusable selections up front; the rest keep their job IDs as upload sources. */
 function uploadSources(
     files: readonly File[],
     jobs: UploadJob[],
-    onJob: (job: UploadJob) => void
+    onJob: (job: UploadJob) => void,
+    folders?: readonly string[]
 ): UploadSource[] {
     const sources: UploadSource[] = [];
 
@@ -42,7 +45,18 @@ function uploadSources(
             continue;
         }
 
-        sources.push({ file, jobId: id });
+        const folder = folders ? resolveFolder(folders[id]) : resolveUploadFolder(file);
+        if (folder.isErr()) {
+            jobs[id] = {
+                ...jobs[id],
+                status: UploadJobStatus.Error,
+                message: folder.unwrapErr().message
+            };
+            onJob(jobs[id]);
+            continue;
+        }
+
+        sources.push({ file, jobId: id, folder: folder.unwrap() });
     }
 
     return sources;
@@ -58,16 +72,31 @@ export function uploadFiles(
     workers: number,
     onJob: (job: UploadJob) => void,
     onChunk: (chunk: UploadedChunk, jobId: number) => void,
-    processing: ProcessingMode
+    processing: ProcessingMode,
+    accountId?: string,
+    signal?: AbortSignal,
+    folders?: readonly string[]
 ): AsyncResult<void, ApplicationError> {
+    const emittedChunk = (chunk: UploadedChunk, jobId: number) =>
+        onChunk(accountId ? { ...chunk, accountId } : chunk, jobId);
+
     return schemaResult(
         ConcurrentWorkersSchema,
         workers,
         'Invalid concurrent worker count.'
     ).andThenAsync((concurrency) =>
         processing === ProcessingMode.Server
-            ? sendFiles(files, email, concurrency, onJob, onChunk)
-            : transferFiles(files, email, concurrency, onJob, onChunk, httpChunkTransport)
+            ? sendFiles(files, email, concurrency, onJob, emittedChunk, accountId, signal, folders)
+            : transferFiles(
+                  files,
+                  email,
+                  concurrency,
+                  onJob,
+                  emittedChunk,
+                  httpChunkTransportFor(accountId, signal),
+                  signal,
+                  folders
+              )
     );
 }
 
@@ -77,25 +106,49 @@ function sendFiles(
     email: string,
     concurrency: number,
     onJob: (job: UploadJob) => void,
-    onChunk: (chunk: UploadedChunk, jobId: number) => void
+    onChunk: (chunk: UploadedChunk, jobId: number) => void,
+    accountId?: string,
+    signal?: AbortSignal,
+    folders?: readonly string[]
 ): AsyncResult<void, ApplicationError> {
     return Ok(undefined).andThenAsync(async () => {
         const jobs = createUploadJobs(files);
-        const sources = uploadSources(files, jobs, onJob);
+        const sources = uploadSources(files, jobs, onJob, folders);
         if (!sources.length) return Ok(undefined);
 
         const handle = createUploadEventHandler(sources, jobs, email, onJob, onChunk);
-        await pLimit(concurrency).map(sources, async ({ file }, id) => {
-            const sent = await uploadFileRequest(file, concurrency, (event) => {
-                if (event.type === UploadEventType.Complete || event.type === UploadEventType.Error)
-                    return Ok(undefined);
+        // One whole file at a time per account queue keeps the server's worker count bounded.
+        await pLimit(1).map(sources, async ({ file, folder }, id) => {
+            if (signal?.aborted) {
+                handle({ type: UploadEventType.FileError, id, error: 'Upload cancelled.' });
 
-                return handle({ ...event, id });
-            });
+                return;
+            }
+
+            const sent = await uploadFileRequest(
+                file,
+                concurrency,
+                (event) => {
+                    if (
+                        event.type === UploadEventType.Complete ||
+                        event.type === UploadEventType.Error
+                    )
+                        return Ok(undefined);
+
+                    return handle({ ...event, id });
+                },
+                accountId,
+                signal,
+                folder
+            );
 
             // A job already marked complete or failed rejects this report, which is expected.
             sent.inspectErr((error) =>
-                handle({ type: UploadEventType.FileError, id, error: error.message })
+                handle({
+                    type: UploadEventType.FileError,
+                    id,
+                    error: signal?.aborted ? 'Upload cancelled.' : error.message
+                })
             );
         });
 
@@ -113,20 +166,28 @@ export function transferFiles(
     concurrency: number,
     onJob: (job: UploadJob) => void,
     onChunk: (chunk: UploadedChunk, jobId: number) => void,
-    transport: ChunkTransport
+    transport: ChunkTransport,
+    signal?: AbortSignal,
+    folders?: readonly string[]
 ): AsyncResult<void, ApplicationError> {
     return Ok(undefined).andThenAsync(async () => {
         const jobs = createUploadJobs(files);
-        const sources = uploadSources(files, jobs, onJob);
+        const sources = uploadSources(files, jobs, onJob, folders);
         if (!sources.length) return Ok(undefined);
 
         const handle = createUploadEventHandler(sources, jobs, email, onJob, onChunk);
         const chunkLimit = pLimit(concurrency);
         const fileLimit = pLimit(concurrency);
-        await fileLimit.map(sources, async ({ file }, id) => {
+        await fileLimit.map(sources, async ({ file, folder }, id) => {
+            if (signal?.aborted) {
+                handle({ type: UploadEventType.FileError, id, error: 'Upload cancelled.' });
+
+                return;
+            }
+
             handle({ type: UploadEventType.Queued, id });
 
-            const planned = await prepareFile(file, id, handle);
+            const planned = await prepareFile(file, id, handle, folder);
             if (planned.isErr()) {
                 planned.inspectErr((error) =>
                     handle({ type: UploadEventType.FileError, id, error: error.message })
@@ -136,7 +197,16 @@ export function transferFiles(
             }
 
             await planned.andThenAsync((plan) =>
-                uploadPlannedFile({ file, id }, plan, email, transport, chunkLimit, handle)
+                uploadPlannedFile(
+                    { file, id },
+                    plan,
+                    email,
+                    transport,
+                    chunkLimit,
+                    handle,
+                    signal,
+                    folder
+                )
             );
         });
 

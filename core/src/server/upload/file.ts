@@ -11,15 +11,22 @@ import {
     UploadPhase,
     type Account,
     type FileUploadRequest,
-    type UploadEvent
+    type UploadEvent,
+    type UploadWarning
 } from '../../models';
 import type { UploadJob } from '../../browser/upload/jobs';
 import { uploadFiles as uploadLocalFiles } from '../../node/upload';
 import { schemaResult } from '../../validation';
 import type { Fetcher } from '../fetcher';
 import { SERVER_ERRORS, type ServerError } from '../errors';
+import type { ThrottleCoordinator } from '../photos/throttle';
 import { limitWorkers } from '../workers';
 import { receiveMultipartFile, type ReceivedMultipartFile } from './multipart';
+import {
+    uploadedChunkMetadata,
+    type ChunkMetadataRecord,
+    type ChunkMetadataStore
+} from '../photos/library/metadata-store';
 import { createSpoolDirectory, openSpool, writeSpool } from './spool';
 import { uploadEventStream } from './stream';
 
@@ -50,18 +57,25 @@ function jobEvent(job: UploadJob): UploadEvent | null {
     return { type: UploadEventType.Progress, id: 0, progress: job.progress };
 }
 
-function chunkEvent({ email: _email, ...chunk }: UploadedChunk): UploadEvent {
-    return { type: UploadEventType.Chunk, id: 0, chunk };
+function chunkEvent({ email: _email, ...chunk }: UploadedChunk, accountId?: string): UploadEvent {
+    return {
+        type: UploadEventType.Chunk,
+        id: 0,
+        chunk: { ...chunk, ...(accountId ? { accountId } : {}) }
+    };
 }
 
 /** The spooled file is read lazily from disk while it is hashed, split, encoded, and uploaded. */
 function uploadSpooledFile(
     path: string,
-    { name, workers }: FileUploadRequest,
+    { name, workers, folder }: FileUploadRequest,
     account: Account,
     emit: (event: UploadEvent) => void,
     signal: AbortSignal,
-    fetcher?: Fetcher
+    fetcher?: Fetcher,
+    metadata?: ChunkMetadataStore,
+    accountId?: string,
+    coordinator?: ThrottleCoordinator
 ): AsyncResult<void, SpoolError> {
     return Ok(undefined).andThenAsync(async (): Promise<Result<void, SpoolError>> => {
         let file: File;
@@ -73,18 +87,37 @@ function uploadSpooledFile(
             return Err(SERVER_ERRORS.UPLOAD_SPOOL_FAILED);
         }
 
-        return await uploadLocalFiles(
+        const records: ChunkMetadataRecord[] = [];
+        const completions: Array<Extract<UploadEvent, { type: UploadEventType.FileComplete }>> = [];
+        const uploaded = await uploadLocalFiles(
             [file],
             account.email,
             account.token,
             limitWorkers(workers),
             (job) => {
                 const event = jobEvent(job);
-                if (event) emit(event);
+                if (!event) return;
+                if (event.type === UploadEventType.FileComplete) completions.push(event);
+                else emit(event);
             },
-            (chunk) => emit(chunkEvent(chunk)),
-            { signal, fetcher }
+            (chunk) => {
+                const record = uploadedChunkMetadata(chunk);
+                if (record) records.push(record);
+                emit(chunkEvent(chunk, accountId));
+            },
+            { signal, fetcher, accountId, coordinator, folder }
         );
+
+        let warnings: UploadWarning[] = [];
+        if (metadata && records.length) {
+            const saved = await metadata.save(records);
+            if (saved.isErr()) warnings = [{ code: 'METADATA_SAVE_FAILED' }];
+        }
+
+        for (const event of completions)
+            emit(warnings.length ? { ...event, result: { ...event.result, warnings } } : event);
+
+        return uploaded;
     });
 }
 
@@ -93,7 +126,10 @@ function spoolAndUpload(
     received: ReceivedFile,
     account: Account,
     emit: (event: UploadEvent) => void,
-    fetcher?: Fetcher
+    fetcher?: Fetcher,
+    metadata?: ChunkMetadataStore,
+    accountId?: string,
+    coordinator?: ThrottleCoordinator
 ): AsyncResult<void, SpoolError> {
     return createSpoolDirectory().andThenAsync(async (directory) => {
         const path = join(directory, 'file');
@@ -114,7 +150,10 @@ function spoolAndUpload(
                 account,
                 emit,
                 received.signal,
-                fetcher
+                fetcher,
+                metadata,
+                accountId,
+                coordinator
             );
         } finally {
             await rm(directory, { recursive: true, force: true }).catch(() => {});
@@ -126,10 +165,14 @@ function spoolAndUpload(
 export function fileUploadStream(
     received: ReceivedFile,
     account: Account,
-    fetcher?: Fetcher
+    fetcher?: Fetcher,
+    metadata?: ChunkMetadataStore,
+    accountId?: string,
+    coordinator?: ThrottleCoordinator
 ): Response {
     return uploadEventStream({
-        run: (emit) => spoolAndUpload(received, account, emit, fetcher),
+        run: (emit) =>
+            spoolAndUpload(received, account, emit, fetcher, metadata, accountId, coordinator),
         cancel: received.cancel
     });
 }

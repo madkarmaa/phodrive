@@ -8,10 +8,12 @@ import {
     type FileGroup,
     type UploadedChunk
 } from '@madkarmaa/phodrive-core/files';
+import { DriveLibrary } from '#browser/drive/library.svelte';
 
 function file(name: string, at: number): FileGroup {
     return {
         name,
+        folder: '',
         at,
         email: 'test@example.com',
         fileHash: name,
@@ -107,4 +109,38 @@ test('UC17 file types never collide with the empty all-types filter', () => {
     expect(fileType('notes')).toBe('FILE');
     expect(fileType('photo.')).toBe('FILE');
     expect(fileType('backup.verylongextension')).toBe('VERYL');
+});
+
+test('folder browsing scopes files while filtering searches the loaded library', () => {
+    const library = new DriveLibrary(
+        () => null,
+        () => false,
+        () => FileSort.NameAscending,
+        () => {}
+    );
+    library.chunks = [
+        chunk('1'.repeat(64), 0, { originalName: 'root.txt', at: 1, isLast: true }),
+        chunk('2'.repeat(64), 0, {
+            originalName: 'inside.txt',
+            folder: 'Projects',
+            at: 2,
+            isLast: true
+        }),
+        chunk('3'.repeat(64), 0, {
+            originalName: 'deep.ts',
+            folder: 'Projects/2026',
+            at: 3,
+            isLast: true
+        })
+    ];
+    library.folder = 'Projects';
+
+    expect(library.visibleFiles.map((item) => item.name)).toEqual(['inside.txt']);
+    expect(library.folders).toEqual([
+        { path: 'Projects/2026', name: '2026', files: 1, subfolders: 0 }
+    ]);
+
+    library.searchTerm = 'deep';
+    expect(library.visibleFiles.map((item) => item.name)).toEqual(['deep.ts']);
+    expect(library.folders).toEqual([]);
 });

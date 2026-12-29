@@ -1,10 +1,12 @@
 <script lang="ts">
-    import { Card } from 'noph-ui';
+    import { Card, Button } from 'noph-ui';
     import type { FileActionKind } from '@madkarmaa/phodrive-core/models';
 
     import type { FileGroup } from '@madkarmaa/phodrive-core/files';
     import { fileType } from '@madkarmaa/phodrive-core/files';
     import FileActions from '#components/FileActions.svelte';
+    import EditableFileName from '#components/EditableFileName.svelte';
+    import FileSelect from '#components/FileSelect.svelte';
     import IconDescription from '~icons/material-symbols/description';
     import IconDescriptionOutline from '~icons/material-symbols/description-outline';
 
@@ -12,17 +14,30 @@
         item: FileGroup;
         disabled: boolean;
         working: FileActionKind | null;
+        onopen?: (item: FileGroup) => void;
         ondownload: (item: FileGroup) => void;
+        onshare?: (item: FileGroup) => void;
         ondelete: (item: FileGroup) => void;
+        onrestoretrashed?: (item: FileGroup) => void;
     }
 
-    let { item, disabled, working, ondownload, ondelete }: Props = $props();
+    let {
+        item,
+        disabled,
+        working,
+        onopen,
+        ondownload,
+        onshare,
+        ondelete,
+        onrestoretrashed
+    }: Props = $props();
 </script>
 
 <Card type="text" variant="filled" class="file-card">
-    <div class="flex h-12 min-w-0 items-center gap-3 px-3">
+    <div class="flex min-h-12 min-w-0 items-center gap-3 px-3 py-2">
         <IconDescription aria-hidden="true" class="size-5 shrink-0 text-primary" />
-        <h3 class="min-w-0 flex-1 truncate text-sm font-medium" title={item.name}>{item.name}</h3>
+        <EditableFileName file={item} heading {onopen} />
+        <FileSelect file={item} />
     </div>
 
     <div
@@ -39,10 +54,24 @@
     </div>
 
     <div class="flex justify-end px-2 pb-2">
-        <FileActions {item} {disabled} {working} {ondownload} {ondelete} />
+        <FileActions {item} {disabled} {working} {ondownload} {onshare} {ondelete} />
     </div>
 
-    {#if !item.complete}
+    {#if item.trashedChunks?.length}
+        <div class="flex flex-wrap items-center gap-2 px-3 pb-2 text-xs text-muted">
+            <span>{item.trashedChunks.length} of {item.chunkCount ?? '?'} chunks in Trash</span>
+            {#if onrestoretrashed}
+                <Button
+                    variant="text"
+                    size="xs"
+                    {disabled}
+                    onclick={() => onrestoretrashed?.(item)}
+                >
+                    Restore
+                </Button>
+            {/if}
+        </div>
+    {:else if !item.complete}
         <p class="m-0 px-3 pb-2 text-xs text-muted">
             {item.chunks.length}/{item.chunkCount ?? '?'} chunks
         </p>

@@ -9,11 +9,23 @@
         files: FileGroup[];
         disabled: boolean;
         action: FileAction | null;
+        onopen?: (item: FileGroup) => void;
         ondownload: (item: FileGroup) => void;
+        onshare?: (item: FileGroup) => void;
         ondelete: (item: FileGroup) => void;
+        onrestoretrashed?: (item: FileGroup) => void;
     }
 
-    let { files, disabled, action, ondownload, ondelete }: Props = $props();
+    let {
+        files,
+        disabled,
+        action,
+        onopen,
+        ondownload,
+        onshare,
+        ondelete,
+        onrestoretrashed
+    }: Props = $props();
 
     const flipDuration = $derived(prefersReducedMotion.current ? 0 : 180);
     const fadeDuration = $derived(prefersReducedMotion.current ? 0 : 150);
@@ -29,9 +41,12 @@
             <FileCard
                 {item}
                 {disabled}
-                working={action?.fileId === item.fileId ? action.kind : null}
+                working={action?.fileKey === fileKey(item) ? action.kind : null}
+                {onopen}
                 {ondownload}
+                {onshare}
                 {ondelete}
+                {onrestoretrashed}
             />
         </li>
     {/each}

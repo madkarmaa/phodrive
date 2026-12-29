@@ -1,9 +1,19 @@
 <script lang="ts">
     import prettyBytes from 'pretty-bytes';
+    import { Button } from 'noph-ui';
     import { FileSort } from '@madkarmaa/phodrive-core/models';
-    import { fileKey, type FileGroup, type FileAction } from '@madkarmaa/phodrive-core/files';
+    import {
+        fileBytes,
+        fileKey,
+        type FileGroup,
+        type FileAction
+    } from '@madkarmaa/phodrive-core/files';
     import LocalizedDate from '#components/LocalizedDate.svelte';
     import FileActions from '#components/FileActions.svelte';
+    import EditableFileName from '#components/EditableFileName.svelte';
+    import FileSelect from '#components/FileSelect.svelte';
+    import { getContext } from 'svelte';
+    import { FILE_LOCATION_CONTROLS } from '#browser/drive/file-locations.svelte';
     import IconDescription from '~icons/material-symbols/description';
     import SortButton from '#components/SortButton.svelte';
 
@@ -12,11 +22,37 @@
         sort: FileSort;
         disabled: boolean;
         action: FileAction | null;
-        ondownload: (item: FileGroup) => void;
-        ondelete: (item: FileGroup) => void;
+        headingId?: string;
+        showFolder?: boolean;
+        showOwner?: boolean;
+        trash?: boolean;
+        onopen?: (item: FileGroup) => void;
+        ondownload?: (item: FileGroup) => void;
+        onshare?: (item: FileGroup) => void;
+        ondelete?: (item: FileGroup) => void;
+        onrestoretrashed?: (item: FileGroup) => void;
+        onrestore?: (item: FileGroup) => void;
+        ondeleteforever?: (item: FileGroup) => void;
     }
 
-    let { files, sort = $bindable(), disabled, action, ondownload, ondelete }: Props = $props();
+    let {
+        files,
+        sort = $bindable(),
+        disabled,
+        action,
+        headingId = 'files-heading',
+        showFolder = false,
+        showOwner = false,
+        trash = false,
+        onopen,
+        ondownload,
+        onshare,
+        ondelete,
+        onrestoretrashed,
+        onrestore,
+        ondeleteforever
+    }: Props = $props();
+    const selectable = !!getContext(FILE_LOCATION_CONTROLS);
     const nameSort = $derived(sort === FileSort.NameAscending || sort === FileSort.NameDescending);
     const ascending = $derived(
         sort === FileSort.NameAscending || sort === FileSort.ModifiedAscending
@@ -32,15 +68,14 @@
     function sortBy(first: FileSort, flipped: FileSort) {
         sort = sort === first ? flipped : first;
     }
-
-    function totalSize(item: FileGroup) {
-        return prettyBytes(item.chunks.reduce((sum, chunk) => sum + chunk.size, 0));
-    }
 </script>
 
-<table class="file-list" aria-labelledby="files-heading">
+<table class="file-list" aria-labelledby={headingId}>
     <thead>
         <tr>
+            {#if selectable}
+                <th scope="col" class="select-column"><FileSelect {files} /></th>
+            {/if}
             <th scope="col" aria-sort={ariaSort(nameSort)}>
                 <SortButton
                     label="Name"
@@ -64,14 +99,42 @@
     <tbody>
         {#each files as item (fileKey(item))}
             <tr>
-                <td>
+                {#if selectable}
+                    <td class="select-column"><FileSelect file={item} /></td>
+                {/if}
+                <td class="name-cell">
                     <div class="file-name">
                         <IconDescription aria-hidden="true" class="size-5 shrink-0 text-primary" />
-                        <div class="min-w-0">
-                            <span class="block truncate font-medium" title={item.name}
-                                >{item.name}</span
-                            >
-                            {#if !item.complete}
+                        <div class="min-w-0 flex-1">
+                            <EditableFileName file={item} {onopen} />
+                            {#if showFolder && item.folder}
+                                <span class="block truncate text-xs text-muted" title={item.folder}
+                                    >{item.folder}</span
+                                >
+                            {/if}
+                            {#if showOwner}
+                                <span class="block truncate text-xs text-muted" title={item.email}
+                                    >{item.email}</span
+                                >
+                            {/if}
+                            {#if !trash && item.trashedChunks?.length}
+                                <span class="flex flex-wrap items-center gap-2 text-xs text-muted">
+                                    <span
+                                        >{item.trashedChunks.length} of {item.chunkCount ?? '?'} chunks
+                                        in Trash</span
+                                    >
+                                    {#if onrestoretrashed}
+                                        <Button
+                                            variant="text"
+                                            size="xs"
+                                            {disabled}
+                                            onclick={() => onrestoretrashed?.(item)}
+                                        >
+                                            Restore
+                                        </Button>
+                                    {/if}
+                                </span>
+                            {:else if !item.complete}
                                 <span class="text-xs text-muted"
                                     >{item.chunks.length}/{item.chunkCount ?? '?'} chunks</span
                                 >
@@ -86,7 +149,7 @@
                 <td class="date-column"><LocalizedDate timestamp={item.at} /></td>
                 <td class="size-column">
                     {#if item.complete}
-                        {totalSize(item)}
+                        {prettyBytes(fileBytes(item))}
                     {:else}<span aria-label="File size unavailable until all chunks are loaded"
                             >—</span
                         >{/if}
@@ -96,9 +159,13 @@
                         {item}
                         {disabled}
                         compact
-                        working={action?.fileId === item.fileId ? action.kind : null}
+                        {trash}
+                        working={action?.fileKey === fileKey(item) ? action.kind : null}
                         {ondownload}
+                        {onshare}
                         {ondelete}
+                        {onrestore}
+                        {ondeleteforever}
                     />
                 </td>
             </tr>
@@ -128,12 +195,13 @@
         font-weight: 500;
     }
 
-    td:not(:first-child) {
+    td:not(.name-cell) {
         color: var(--np-color-on-surface-variant);
     }
 
     tbody tr:hover,
-    tbody tr:focus-within {
+    tbody tr:focus-within,
+    tbody tr:has(:global(.select-column input:checked)) {
         background: var(--np-color-surface-container);
     }
 
@@ -144,6 +212,10 @@
         min-width: 0;
     }
 
+    .select-column {
+        width: 48px;
+        padding-inline: 0;
+    }
     .date-column {
         width: 180px;
     }
@@ -152,7 +224,7 @@
         white-space: nowrap;
     }
     .actions-column {
-        width: 72px;
+        width: 140px;
         padding-inline: 4px;
     }
     .mobile-date {
@@ -177,6 +249,9 @@
         }
         .size-column {
             width: 76px;
+        }
+        .actions-column {
+            width: 44px;
         }
         th,
         td {

@@ -6,12 +6,17 @@
     } from '@madkarmaa/phodrive-core/models';
     import { onMount, untrack } from 'svelte';
     import { DriveController } from '#browser/drive/index.svelte';
+    import { DriveShareController } from '#browser/drive/share.svelte';
     import AppHeader from '#components/AppHeader.svelte';
     import AccountMenu from '#components/AccountMenu.svelte';
     import ConfirmDialog from '#components/ConfirmDialog.svelte';
     import UploadSidebar from '#components/UploadSidebar.svelte';
+    import TransferPanel from '#components/TransferPanel.svelte';
     import UploadPanel from '#components/UploadPanel.svelte';
     import FilesView from '#components/FilesView.svelte';
+    import TrashView from '#components/TrashView.svelte';
+    import SharesPanel from '#components/SharesPanel.svelte';
+    import ShareDialog from '#components/ShareDialog.svelte';
     import SettingsPanel from '#components/SettingsPanel.svelte';
     import ErrorFeedback from '#components/ErrorFeedback.svelte';
     import FileDrop from '#components/FileDrop.svelte';
@@ -20,23 +25,39 @@
         email: string;
         preferencesDefaults: PreferencesDefaults;
         processing: ProcessingMode;
+        sharingEnabled: boolean;
     }
 
-    let { email, preferencesDefaults, processing }: Props = $props();
+    let { email, preferencesDefaults, processing, sharingEnabled }: Props = $props();
 
     const drive = new DriveController(
         untrack(() => email),
         untrack(() => preferencesDefaults),
         untrack(() => processing)
     );
-    const actionsDisabled = $derived(drive.busy || !!drive.fileAction);
+    const sharing = new DriveShareController(
+        () => drive.context.current,
+        () => drive.working,
+        (message) => {
+            drive.feedbackMessage = message;
+        }
+    );
+    const actionsDisabled = $derived(drive.working);
+    const uploadDisabled = $derived(
+        actionsDisabled || drive.library.loading || !drive.context.canUpload
+    );
+    const contextDisabled = $derived(
+        actionsDisabled || drive.context.loading || drive.account.replacingToken
+    );
     let view = $state<AppView>(AppView.Files);
     let navigationOpen = $state(false);
     let accountButton = $state<HTMLElement>();
 
     onMount(() => {
         drive.initialize();
-        void drive.library.load();
+        void drive.loadDrive();
+
+        return () => drive.library.dispose();
     });
 
     function upload(files: File[]) {
@@ -52,9 +73,26 @@
     class="grid min-h-screen grid-cols-[256px_minmax(0,1fr)] grid-rows-[64px_minmax(calc(100vh-64px),auto)] max-[800px]:grid-cols-1 max-[800px]:grid-rows-[72px_minmax(calc(100vh-72px),auto)]"
 >
     <ConfirmDialog
-        bind:open={drive.confirmOpen}
-        target={drive.confirmTarget}
-        onconfirm={() => drive.confirmAction()}
+        bind:open={drive.deletion.open}
+        targets={drive.deletion.targets}
+        permanent={drive.deletion.permanent}
+        onconfirm={() => drive.deletion.confirm()}
+    />
+
+    <ShareDialog
+        open={sharing.target !== null}
+        kind={sharing.target?.kind ?? null}
+        targetName={sharing.target?.name ?? ''}
+        busy={sharing.busy}
+        error={sharing.error}
+        result={sharing.result}
+        oncreate={(name) => {
+            void sharing.create(name);
+        }}
+        onclose={() => sharing.close()}
+        oncopy={(share) => {
+            void sharing.shares.copy(share);
+        }}
     />
 
     <AppHeader
@@ -65,7 +103,7 @@
         {navigationOpen}
         onnavigation={() => (navigationOpen = true)}
         refreshing={drive.library.loading}
-        refreshDisabled={actionsDisabled || drive.library.loading}
+        refreshDisabled={actionsDisabled || drive.library.loading || drive.context.loading}
         onrefresh={() => {
             void drive.library.refresh();
         }}
@@ -73,7 +111,9 @@
         bind:accountButton
     />
 
-    <ErrorFeedback bind:message={drive.feedbackMessage} />
+    {#if !drive.preview.file}
+        <ErrorFeedback bind:message={drive.feedbackMessage} />
+    {/if}
 
     <AccountMenu
         bind:open={drive.accountMenuOpen}
@@ -88,8 +128,13 @@
 
     <UploadSidebar
         bind:open={navigationOpen}
-        disabled={actionsDisabled || drive.library.loading}
+        disabled={uploadDisabled}
+        {contextDisabled}
         {view}
+        context={drive.context}
+        oncontextchange={(selection) => {
+            void drive.selectContext(selection);
+        }}
         onnavigate={(nextView) => (view = nextView)}
         onupload={upload}
     />
@@ -99,10 +144,13 @@
     >
         {#if drive.ready && view === AppView.Settings}
             <SettingsPanel
-                email={drive.email}
                 processing={drive.processing}
+                disabled={actionsDisabled}
                 replacingToken={drive.account.replacingToken}
-                onreplacetoken={(token) => drive.account.replaceToken(token)}
+                onreplacetoken={(accountId, token) => drive.account.replaceToken(accountId, token)}
+                onresourceschange={() => {
+                    void drive.reloadContext();
+                }}
                 defaults={preferencesDefaults}
                 refreshIntervalSeconds={drive.settings.refreshIntervalSeconds}
                 concurrentWorkers={drive.settings.concurrentWorkers}
@@ -112,11 +160,30 @@
                 onresetrefreshinterval={() => drive.settings.resetRefreshInterval()}
                 onresetworkers={() => drive.settings.resetConcurrentWorkers()}
             />
+        {:else if drive.ready && view === AppView.Trash}
+            <TrashView {drive} working={actionsDisabled} />
+        {:else if drive.ready && view === AppView.Shares}
+            <SharesPanel
+                shares={sharing.shares}
+                disabled={actionsDisabled}
+                enabled={sharingEnabled}
+            />
         {:else if drive.ready}
-            <FilesView {drive} working={actionsDisabled} onupload={upload} />
+            <FilesView
+                {drive}
+                share={sharingEnabled ? sharing : null}
+                working={actionsDisabled}
+                {uploadDisabled}
+                onupload={upload}
+            />
         {/if}
     </main>
 </div>
+
+<TransferPanel
+    transfers={drive.transfers}
+    retryDisabled={actionsDisabled || drive.library.loading || drive.context.loading}
+/>
 
 <UploadPanel
     bind:open={drive.uploadPanelOpen}
@@ -126,4 +193,5 @@
     onretry={(id) => {
         void drive.retryUpload(id);
     }}
+    oncancel={() => drive.cancelUploads()}
 />

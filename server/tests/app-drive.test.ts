@@ -1,6 +1,12 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { ChunkFormat, ProcessingMode } from '@madkarmaa/phodrive-core/models';
-import { downloadBmp, listBmps } from '@madkarmaa/phodrive-core/server/photos';
+import {
+    ChunkFormat,
+    GOOGLE_ACCOUNT_HEADER,
+    ProcessingMode,
+    type RemoteBmp
+} from '@madkarmaa/phodrive-core/models';
+import { downloadBmp, listDrivePages } from '@madkarmaa/phodrive-core/server/photos';
+import { deleteFile, deleteForeverFile, restoreFile } from '@madkarmaa/phodrive-core/server/files';
 import { SERVER_ERRORS } from '@madkarmaa/phodrive-core/server/errors';
 import { receiveFileUpload } from '@madkarmaa/phodrive-core/server/upload/file';
 import { receiveUpload } from '@madkarmaa/phodrive-core/server/upload/input';
@@ -15,6 +21,9 @@ vi.mock('../src/auth', () => ({
     readSessionUser: vi.fn(),
     requireSessionUser: vi.fn()
 }));
+vi.mock('../src/file-locations', () => ({
+    applyFileLocations: vi.fn((_db, _userId, _email, items: RemoteBmp[]) => resolved(items))
+}));
 vi.mock('../src/google', () => ({
     readGoogleAccount: vi.fn(),
     readGoogleEmail: vi.fn(),
@@ -22,7 +31,22 @@ vi.mock('../src/google', () => ({
 }));
 vi.mock('@madkarmaa/phodrive-core/server/photos', () => ({
     downloadBmp: vi.fn(),
-    listBmps: vi.fn()
+    listDrivePages: vi.fn(),
+    createThrottleCoordinator: () => ({
+        pause: vi.fn(),
+        wait: vi.fn(),
+        remaining: vi.fn(() => 0),
+        serverFailure: vi.fn(() => null),
+        serverSuccess: vi.fn(),
+        success: vi.fn(),
+        clear: vi.fn()
+    })
+}));
+vi.mock('@madkarmaa/phodrive-core/server/files', () => ({
+    downloadFile: vi.fn(),
+    deleteFile: vi.fn(),
+    restoreFile: vi.fn(),
+    deleteForeverFile: vi.fn()
 }));
 vi.mock('@madkarmaa/phodrive-core/server/upload/input', () => ({ receiveUpload: vi.fn() }));
 vi.mock('@madkarmaa/phodrive-core/server/upload/file', () => ({
@@ -40,7 +64,7 @@ beforeEach(() => {
 test('drive routes refuse signed-out requests before contacting Google', async () => {
     vi.mocked(requireSessionUser).mockReturnValue(rejected(AUTH_ERRORS.SIGNED_OUT));
 
-    for (const path of ['/api/library', '/api/files', '/api/upload']) {
+    for (const path of ['/api/library', '/api/files', '/api/upload', '/api/chunk']) {
         const response = await postJson(path, {});
         const body: unknown = await response.json();
 
@@ -49,22 +73,169 @@ test('drive routes refuse signed-out requests before contacting Google', async (
     }
 
     expect(readGoogleAccount).not.toHaveBeenCalled();
-    expect(listBmps).not.toHaveBeenCalled();
+    expect(listDrivePages).not.toHaveBeenCalled();
     expect(receiveUpload).not.toHaveBeenCalled();
 });
 
 test('the library uses the stored account and ignores credentials sent by the client', async () => {
-    vi.mocked(listBmps).mockReturnValue(resolved({ items: [], nextPageToken: '' }));
+    vi.mocked(listDrivePages).mockReturnValue(
+        resolved({ items: [], nextPageToken: '', pageTokens: [''], providerPages: 1, warnings: [] })
+    );
 
     const response = await postJson('/api/library', {
         email: 'other@example.com',
         token: 'aas_et/forged',
-        pageToken: 'next'
+        pageToken: 'next',
+        pageCount: 2
     });
 
     expect(response.status).toBe(200);
     expect(vi.mocked(readGoogleAccount).mock.calls[0][1]).toBe(USER.id);
-    expect(listBmps).toHaveBeenCalledWith(ACCOUNT.email, ACCOUNT.token, 'next');
+    expect(vi.mocked(readGoogleAccount).mock.calls[0][2]).toBeUndefined();
+    expect(listDrivePages).toHaveBeenCalledWith(
+        ACCOUNT.email,
+        ACCOUNT.token,
+        'next',
+        undefined,
+        expect.anything(),
+        expect.objectContaining({ key: ACCOUNT.id }),
+        2
+    );
+});
+
+test('library warnings are relayed without failing the page', async () => {
+    vi.mocked(listDrivePages).mockReturnValue(
+        resolved({
+            items: [],
+            nextPageToken: '',
+            pageTokens: [''],
+            providerPages: 1,
+            warnings: [{ code: 'METADATA_SAVE_FAILED' }]
+        })
+    );
+
+    const response = await postJson('/api/library', { pageToken: '' });
+    const body = (await response.json()) as {
+        warnings?: Array<{ code: string }>;
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.warnings).toEqual([{ code: 'METADATA_SAVE_FAILED' }]);
+});
+
+test('a drive request selects a Google account by its stable id', async () => {
+    vi.mocked(listDrivePages).mockReturnValue(
+        resolved({ items: [], nextPageToken: '', pageTokens: [''], providerPages: 1, warnings: [] })
+    );
+
+    const response = await call('/api/library', {
+        method: 'POST',
+        headers: {
+            'content-type': 'application/json',
+            [GOOGLE_ACCOUNT_HEADER]: 'other-account'
+        },
+        body: JSON.stringify({ pageToken: '' })
+    });
+
+    expect(response.status).toBe(200);
+    expect(vi.mocked(readGoogleAccount).mock.calls[0][2]).toBe('other-account');
+});
+
+test('an unknown account header fails closed instead of using the default account', async () => {
+    vi.mocked(readGoogleAccount).mockReturnValue(rejected(AUTH_ERRORS.GOOGLE_ACCOUNT_NOT_FOUND));
+
+    const response = await call('/api/library', {
+        method: 'POST',
+        headers: {
+            'content-type': 'application/json',
+            [GOOGLE_ACCOUNT_HEADER]: 'foreign-account'
+        },
+        body: JSON.stringify({ pageToken: '' })
+    });
+
+    expect(response.status).toBe(404);
+    expect(listDrivePages).not.toHaveBeenCalled();
+});
+
+test('library items carry the stable account id', async () => {
+    vi.mocked(listDrivePages).mockReturnValue(
+        resolved({
+            items: [
+                {
+                    fileHash: 'a'.repeat(64),
+                    fileId: 'b'.repeat(64),
+                    chunkIndex: 0,
+                    isLast: true,
+                    originalName: 'proof.bin',
+                    size: 4,
+                    at: 1,
+                    mediaKey: 'media-key',
+                    sha1: 'c'.repeat(40)
+                }
+            ],
+            nextPageToken: '',
+            pageTokens: [''],
+            providerPages: 1,
+            warnings: []
+        })
+    );
+
+    const response = await postJson('/api/library', { pageToken: '' });
+    const body = (await response.json()) as { items: Array<{ accountId?: string }> };
+
+    expect(response.status).toBe(200);
+    expect(body.items[0]?.accountId).toBe(ACCOUNT.id);
+});
+
+test('file actions dispatch to the shared mutation path with the stable account scope', async () => {
+    const baseChunk = {
+        fileHash: 'a'.repeat(64),
+        fileId: 'b'.repeat(64),
+        chunkIndex: 0,
+        isLast: true,
+        originalName: 'proof.bin',
+        size: 4,
+        at: 1,
+        mediaKey: 'media-key',
+        sha1: 'c'.repeat(40)
+    };
+    const body = (action: string, trashed = false) => ({
+        action,
+        name: 'proof.bin',
+        fileHash: baseChunk.fileHash,
+        fileId: baseChunk.fileId,
+        chunks: [{ ...baseChunk, ...(trashed ? { trashed: true } : {}) }]
+    });
+    vi.mocked(deleteFile).mockReturnValue(resolved({ applied: [baseChunk] }));
+    vi.mocked(restoreFile).mockReturnValue(resolved({ applied: [baseChunk] }));
+    vi.mocked(deleteForeverFile).mockReturnValue(resolved({ applied: [baseChunk] }));
+
+    const deleted = await postJson('/api/files', body('delete'));
+    expect(deleted.status).toBe(200);
+    expect(await deleted.json()).toEqual({ applied: [baseChunk] });
+    expect(vi.mocked(deleteFile).mock.calls[0]?.[0]).toMatchObject({
+        email: ACCOUNT.email,
+        token: ACCOUNT.token
+    });
+    expect(vi.mocked(deleteFile).mock.calls[0]?.[1]).toMatchObject({
+        key: ACCOUNT.id,
+        coordinator: expect.anything()
+    });
+    expect(vi.mocked(deleteFile).mock.calls[0]).toHaveLength(2);
+
+    const restored = await postJson('/api/files', body('restore', true));
+    expect(restored.status).toBe(200);
+    expect(vi.mocked(restoreFile).mock.calls[0]?.[1]).toMatchObject({ key: ACCOUNT.id });
+    expect(vi.mocked(restoreFile).mock.calls[0]).toHaveLength(2);
+
+    const removed = await postJson('/api/files', body('delete-forever', true));
+    expect(removed.status).toBe(200);
+    expect(vi.mocked(deleteForeverFile).mock.calls[0]?.[1]).toMatchObject({ key: ACCOUNT.id });
+    expect(vi.mocked(deleteForeverFile).mock.calls[0]?.[2]).toMatchObject({
+        load: expect.any(Function),
+        save: expect.any(Function),
+        remove: expect.any(Function)
+    });
 });
 
 test('in browser mode, uploads relay finished BMPs with the stored account', async () => {

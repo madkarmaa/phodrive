@@ -2,12 +2,12 @@ import { test, expect } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
     decodeSplitHeader,
-    decodeSplitBmp,
-    encodeSplitBmp,
+    isPossibleSplitBmpSize,
     MAX_CHUNK_PAYLOAD_BYTES,
     MAX_PHOTOS_BMP_BYTES,
     splitBmpByteLength
 } from '@madkarmaa/phodrive-core/server/bmp';
+import { decodeSplitBmp, encodeSplitBmp } from './helpers/split-bmp';
 import { chunkFileName } from '@madkarmaa/phodrive-core/server/chunks';
 import { groupChunks } from '@madkarmaa/phodrive-core/files';
 import {
@@ -59,6 +59,46 @@ test('split BMPs store the Zod-validated metadata and reconstruct the original b
     expect(createHash('sha256').update(reconstructed).digest('hex')).toBe(FILE_HASH);
 });
 
+test('only sizes that fit the split layout can be split BMPs', () => {
+    for (const payloadSize of [0, 1, 100, 2000, 65_536, MAX_CHUNK_PAYLOAD_BYTES]) {
+        const total = splitBmpByteLength(header(0, payloadSize, true)).unwrap();
+        expect(isPossibleSplitBmpSize(total)).toBe(true);
+    }
+
+    expect(isPossibleSplitBmpSize(3126)).toBe(true);
+    expect(isPossibleSplitBmpSize(3138)).toBe(true);
+    expect(isPossibleSplitBmpSize(3125)).toBe(false);
+    expect(isPossibleSplitBmpSize(3127)).toBe(false);
+    expect(isPossibleSplitBmpSize(MAX_PHOTOS_BMP_BYTES + 10)).toBe(true);
+    expect(isPossibleSplitBmpSize(MAX_PHOTOS_BMP_BYTES + 1)).toBe(false);
+});
+
+test('the listing size check accepts a size the header decoder accepts above the upload cap', () => {
+    const total = 240_000_054;
+    const prefix = Buffer.alloc(200);
+    const view = new DataView(prefix.buffer);
+    prefix.set([66, 77]);
+    prefix.set(new TextEncoder().encode('BMSPLIT\x01'), 54);
+    prefix.fill(0xab, 62, 94);
+    prefix.fill(0xcd, 94, 126);
+    view.setUint32(2, total, true);
+    view.setUint32(10, 54, true);
+    view.setUint32(14, 40, true);
+    view.setInt32(18, 32, true);
+    view.setInt32(22, 2_500_000, true);
+    view.setUint16(26, 1, true);
+    view.setUint16(28, 24, true);
+    view.setUint32(34, total - 54, true);
+    prefix[126] = 0;
+    prefix[127] = 1;
+    prefix[128] = 1;
+    prefix[129] = 1;
+    prefix[130] = 97;
+
+    expect(decodeSplitHeader(prefix, total).isOk()).toBe(true);
+    expect(isPossibleSplitBmpSize(total)).toBe(true);
+});
+
 test('chunk indexes use canonical varints, including indexes above 127', () => {
     for (const [index, expected] of [
         [127, [0x7f]],
@@ -78,11 +118,42 @@ test('split metadata requires file identity and rejects unsupported format versi
     expect(fileId).toBe(FILE_HASH);
     expect(SplitHeaderSchema.safeParse(missingIdentity).success).toBe(false);
 
-    for (const version of [0, 2, 255]) {
+    for (const version of [0, 3, 255]) {
         const bmp = encodeSplitBmp(Uint8Array.of(9), metadata).unwrap();
         bmp[61] = version;
         expect(decodeSplitBmp(bmp).isErr()).toBe(true);
     }
+});
+
+test('root headers stay v1 while folder headers use v2 on chunk zero only', () => {
+    const folder = 'Projects/2026';
+    const rootBmp = encodeSplitBmp(Uint8Array.of(1), header(0, 1, true)).unwrap();
+    const folderHeader = { ...header(0, 1, false), folder };
+    const folderBmp = encodeSplitBmp(Uint8Array.of(1), folderHeader).unwrap();
+    const later = encodeSplitBmp(Uint8Array.of(1), {
+        ...header(1, 1, true),
+        folder: undefined
+    }).unwrap();
+
+    expect(new TextDecoder().decode(rootBmp.subarray(54, 62))).toBe('BMSPLIT\x01');
+    expect(new TextDecoder().decode(folderBmp.subarray(54, 62))).toBe('BMSPLIT\x02');
+    expect(new TextDecoder().decode(later.subarray(54, 62))).toBe('BMSPLIT\x01');
+    expect(decodeSplitBmp(folderBmp).unwrap().header.folder).toBe(folder);
+    expect(decodeSplitBmp(later).unwrap().header.folder).toBeUndefined();
+    expect(splitBmpByteLength(folderHeader).unwrap()).toBe(folderBmp.length);
+});
+
+test('folder headers reject malformed or misplaced folder metadata', () => {
+    expect(SplitHeaderSchema.safeParse({ ...header(0, 1, true), folder: '/root' }).success).toBe(
+        false
+    );
+    expect(SplitHeaderSchema.safeParse({ ...header(1, 1, true), folder: 'Projects' }).success).toBe(
+        false
+    );
+
+    const bmp = encodeSplitBmp(Uint8Array.of(1), header(0, 1, true)).unwrap();
+    bmp[61] = 2;
+    expect(decodeSplitBmp(bmp).isErr()).toBe(true);
 });
 
 test('projected chunks fit the photo limit and reject damaged padding', () => {

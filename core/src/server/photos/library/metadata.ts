@@ -1,18 +1,9 @@
-import type { ServerError } from '../../errors';
-import { Ok, type Result } from 'results-ts';
-import { Sha1HexSchema } from '../../../models';
-import { MAX_PHOTOS_BMP_BYTES, BMP_HEADER_BYTES } from '../../bmp/index';
+import { type ServerError } from '../../errors';
+import { Err, Ok, type Result } from 'results-ts';
+import type { LibraryWarning } from '../../../models';
 import { LIBRARY_PAGE_REQUEST } from './requests';
-import {
-    bytes,
-    parse,
-    nested,
-    integer,
-    utf8,
-    optional,
-    encodeFields,
-    type Field
-} from '../../protobuf';
+import { bytes, encodeFields, parse, walkFields } from '../../protobuf';
+import { parseLibraryItem, singleBytesSlice } from './item-parser';
 
 export function pageRequest(resume: Buffer): Result<Buffer, ServerError> {
     const envelope = parse(Buffer.from(LIBRARY_PAGE_REQUEST, 'base64')).andThen((fields) =>
@@ -34,88 +25,61 @@ export function pageRequest(resume: Buffer): Result<Buffer, ServerError> {
     });
 }
 
-export type LibraryCandidate = { size: number; at: number; mediaKey: string; sha1: string };
-
-function libraryItem(value: Buffer): Result<LibraryCandidate | null, ServerError> {
-    const parsed = parse(value).andThen((item) =>
-        bytes(item, 2)
-            .andThen(parse)
-            .map((details) => ({ item, details }))
-    );
-    const visibility = parsed.andThen(({ item, details }) =>
-        visibleInLibrary(details).map((visible) => ({ item, details, visible }))
-    );
-
-    return visibility.andThen(({ item, details, visible }) => {
-        if (!visible) return Ok(null);
-
-        return libraryMetadata(item, details).map(({ fingerprint, size, at, mediaKey }) => {
-            const sha1 = fingerprint.toString('hex');
-            if (
-                !Sha1HexSchema.safeParse(sha1).success ||
-                !mediaKey ||
-                !Number.isSafeInteger(at) ||
-                size < BMP_HEADER_BYTES ||
-                size > MAX_PHOTOS_BMP_BYTES
-            )
-                return null;
-
-            return { size, at, mediaKey, sha1 };
-        });
-    });
-}
-
-function visibleInLibrary(details: Field[]): Result<boolean, ServerError> {
-    const trashed = optional(details, 16);
-    if (!trashed || typeof trashed.value === 'number') return Ok(true);
-
-    return parse(trashed.value).map((state) => !optional(state, 3)?.value);
-}
-
-function libraryMetadata(
-    item: Field[],
-    details: Field[]
-): Result<{ fingerprint: Buffer; size: number; at: number; mediaKey: string }, ServerError> {
-    const fingerprint = bytes(details, 13).andThen((data) => nested(data, 1));
-    const sized = fingerprint.andThen((fingerprint) =>
-        integer(details, 10).map((size) => ({ fingerprint, size }))
-    );
-    const dated = sized.andThen((metadata) =>
-        integer(details, 9).map((at) => ({ ...metadata, at }))
-    );
-
-    return dated.andThen((metadata) =>
-        bytes(item, 1)
-            .andThen(utf8)
-            .map((mediaKey) => ({ ...metadata, mediaKey }))
-    );
-}
+export type LibraryCandidate = {
+    size: number;
+    at: number;
+    mediaKey: string;
+    sha1: string;
+    trashed?: boolean;
+};
 
 export function parseLibraryPage(
     data: Buffer
-): Result<{ items: LibraryCandidate[]; nextPageToken: string }, ServerError> {
-    return parse(data)
-        .andThen((fields) => bytes(fields, 1))
-        .andThen(parse)
-        .map((fields) => {
-            const items: LibraryCandidate[] = [];
-            for (const entry of fields) {
-                if (entry.number !== 2 || typeof entry.value === 'number') continue;
+): Result<
+    { items: LibraryCandidate[]; nextPageToken: string; warnings: LibraryWarning[] },
+    ServerError
+> {
+    const outer = singleBytesSlice(data, 0, data.length, 1);
+    if ('code' in outer) return Err(outer);
 
-                const value = entry.value;
+    const items: LibraryCandidate[] = [];
+    let failedCount = 0;
+    let nextTokenOffset = 0;
+    let nextTokenLength = 0;
+    let nextTokenSeen = false;
 
-                const parsed = libraryItem(value);
-                parsed.inspect((item) => {
-                    if (item) items.push(item);
-                });
+    const pageError = walkFields(
+        data,
+        outer.offset,
+        outer.offset + outer.length,
+        (field) => {
+            if (field === 1) nextTokenSeen = true;
+        },
+        (field, offset, length) => {
+            if (field === 1 && !nextTokenSeen) {
+                nextTokenSeen = true;
+                nextTokenOffset = offset;
+                nextTokenLength = length;
+                return;
             }
+            if (field !== 2) return;
 
-            const next = optional(fields, 1);
+            const parsed = parseLibraryItem(data, offset, offset + length);
+            if (!parsed) return;
+            if ('code' in parsed) failedCount++;
+            else items.push(parsed);
+        }
+    );
+    if (pageError) return Err(pageError);
 
-            return {
-                items,
-                nextPageToken:
-                    next && typeof next.value !== 'number' ? next.value.toString('base64url') : ''
-            };
-        });
+    const warnings: LibraryWarning[] = failedCount
+        ? [{ code: 'ENTRY_PARSE_FAILED', count: failedCount }]
+        : [];
+    const nextPageToken = data.toString(
+        'base64url',
+        nextTokenOffset,
+        nextTokenOffset + nextTokenLength
+    );
+
+    return Ok({ items, nextPageToken, warnings });
 }

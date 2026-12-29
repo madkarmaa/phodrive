@@ -8,6 +8,13 @@
       "when": 1793438882468,
       "tag": "0000_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795226594132,
+      "tag": "0001_groups_folders_shares",
+      "breakpoints": true
     }
   ]
 }

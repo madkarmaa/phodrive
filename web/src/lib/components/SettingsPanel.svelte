@@ -2,7 +2,7 @@
     import { fade } from 'svelte/transition';
     import { prefersReducedMotion } from 'svelte/motion';
     import AppFooter from '#components/AppFooter.svelte';
-    import GoogleTokenForm from '#components/GoogleTokenForm.svelte';
+    import AccountsGroups from '#components/AccountsGroups.svelte';
     import NumberSettingForm from '#components/NumberSettingForm.svelte';
     import {
         MAX_REFRESH_INTERVAL_SECONDS,
@@ -15,10 +15,11 @@
     } from '@madkarmaa/phodrive-core/models';
 
     interface Props {
-        email: string;
         processing: ProcessingMode;
+        disabled: boolean;
         replacingToken: boolean;
-        onreplacetoken: (token: string) => Promise<boolean>;
+        onreplacetoken: (accountId: string, token: string) => Promise<boolean>;
+        onresourceschange: () => void;
         refreshIntervalSeconds: number;
         concurrentWorkers: number;
         defaults: PreferencesDefaults;
@@ -30,10 +31,11 @@
     }
 
     let {
-        email,
         processing,
+        disabled,
         replacingToken,
         onreplacetoken,
+        onresourceschange,
         refreshIntervalSeconds,
         concurrentWorkers,
         defaults,
@@ -55,7 +57,7 @@
     </div>
 
     <div class="mt-4 grid max-w-180 gap-8 pb-16">
-        <GoogleTokenForm {email} replacing={replacingToken} onreplace={onreplacetoken} />
+        <AccountsGroups {disabled} {replacingToken} {onreplacetoken} {onresourceschange} />
 
         <NumberSettingForm
             setting="refresh interval"
@@ -75,7 +77,7 @@
         <NumberSettingForm
             setting="concurrent workers"
             heading="Concurrent workers"
-            description="Upload or delete up to this many chunks at once across your selected files. More workers use more memory. Changes apply to the next operation."
+            description="Upload up to this many chunks at once per Google account. More workers use more memory. Changes apply to the next upload."
             label="Concurrent workers"
             name="workers"
             min={1}

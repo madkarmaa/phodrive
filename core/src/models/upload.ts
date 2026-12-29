@@ -3,6 +3,7 @@ import { AccountSchema } from './accounts';
 import {
     FileNameSchema,
     FileSizeSchema,
+    FolderPathSchema,
     RemoteBmpSchema,
     Sha1HexSchema,
     Sha256HexSchema
@@ -51,10 +52,17 @@ export enum ChunkFormat {
 
 export const ProcessingModeSchema = z.enum(ProcessingMode);
 
+export const UploadWarningCodeSchema = z.enum(['METADATA_SAVE_FAILED']);
+
+export const UploadWarningSchema = z.object({
+    code: UploadWarningCodeSchema
+});
+
 export const UploadResponseSchema = z.object({
     status: z.enum(UploadStatus),
     mediaKey: z.string().min(1),
-    sha1: Sha1HexSchema
+    sha1: Sha1HexSchema,
+    warnings: z.array(UploadWarningSchema).optional()
 });
 
 export const UploadProgressSchema = z
@@ -68,7 +76,8 @@ export const UploadProgressSchema = z
             phase: z.literal(UploadPhase.Uploading),
             completed: z.int().nonnegative(),
             total: z.int().positive(),
-            reused: z.int().nonnegative()
+            reused: z.int().nonnegative(),
+            retryAfterSeconds: z.int().positive().optional()
         })
     ])
     .refine(
@@ -100,13 +109,18 @@ export const UploadEventSchema = z.discriminatedUnion('type', [
         error: z.string()
     }),
     z.object({ type: z.literal(UploadEventType.Complete) }),
-    z.object({ type: z.literal(UploadEventType.Error), error: z.string() })
+    z.object({
+        type: z.literal(UploadEventType.Error),
+        error: z.string(),
+        retryAfterSeconds: z.int().positive().optional()
+    })
 ]);
 
 export const UploadFileSchema = z.object({
     name: FileNameSchema,
     size: FileSizeSchema,
-    fileHash: Sha256HexSchema
+    fileHash: Sha256HexSchema,
+    folder: FolderPathSchema.optional()
 });
 
 export const UploadChunkSchema = z.object({
@@ -121,7 +135,8 @@ export const UploadRequestSchema = AccountSchema.extend(UploadChunkSchema.shape)
 export const FileUploadRequestSchema = z.object({
     name: FileNameSchema,
     size: FileSizeSchema,
-    workers: WorkerCountSchema
+    workers: WorkerCountSchema,
+    folder: FolderPathSchema.optional()
 });
 
 export type UploadFile = z.infer<typeof UploadFileSchema>;
@@ -133,6 +148,8 @@ export type ChunkUploadRequest = z.infer<typeof UploadRequestSchema>;
 export type FileUploadRequest = z.infer<typeof FileUploadRequestSchema>;
 
 export type UploadResponse = z.infer<typeof UploadResponseSchema>;
+
+export type UploadWarning = z.infer<typeof UploadWarningSchema>;
 
 export type UploadEvent = z.infer<typeof UploadEventSchema>;
 

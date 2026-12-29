@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createSHA1, createSHA256 } from 'hash-wasm';
-import { encodeSplitBmp } from '@madkarmaa/phodrive-core/server/bmp';
+import { encodeSplitBmp } from '../helpers/split-bmp';
 
 vi.mock('hash-wasm', async (importOriginal) => {
     const original = await importOriginal<typeof import('hash-wasm')>();
@@ -26,8 +26,14 @@ const header = {
 
 beforeEach(() => {
     vi.resetModules();
+    // Exercise the browser hash-wasm path by simulating an environment without Node builtin crypto.
+    vi.spyOn(process, 'getBuiltinModule').mockReturnValue(undefined);
     vi.mocked(createSHA1).mockReset().mockImplementation(original.createSHA1);
     vi.mocked(createSHA256).mockReset().mockImplementation(original.createSHA256);
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
 });
 
 test.each(['update', 'digest'] as const)(

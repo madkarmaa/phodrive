@@ -1,11 +1,17 @@
 import type pLimit from 'p-limit';
 import { Err, Ok, type AsyncResult, type Result } from 'results-ts';
 import type { ApplicationError } from '../../errors';
-import { UploadEventType, UploadPhase, UploadStatus, type UploadEvent } from '../../models';
+import {
+    UploadEventType,
+    UploadPhase,
+    UploadStatus,
+    type UploadEvent,
+    type UploadWarning
+} from '../../models';
 import { planChunks, type UploadPlan } from '../../upload';
 import { uploadChunk } from './chunk';
 import { hashFile, uploadIdentity } from './hash';
-import type { ChunkTransport } from './request';
+import { UPLOAD_CANCELLED, type ChunkTransport } from './request';
 
 const PROGRESS_INTERVAL_MS = 100;
 
@@ -19,7 +25,8 @@ function sum(values: readonly number[]): number {
 export function prepareFile(
     file: File,
     id: number,
-    handle: EventHandler
+    handle: EventHandler,
+    folder = ''
 ): AsyncResult<UploadPlan, ApplicationError> {
     let lastProgress = 0;
     const onHashed = (completed: number) => {
@@ -36,10 +43,13 @@ export function prepareFile(
 
     return hashFile(file, onHashed)
         .andThenAsync((fileHash) =>
-            uploadIdentity(file.name, fileHash).map((fileId) => ({ fileHash, fileId }))
+            uploadIdentity(file.name, fileHash, folder).map((fileId) => ({ fileHash, fileId }))
         )
         .andThen(({ fileHash, fileId }) =>
-            planChunks({ name: file.name, size: file.size, fileHash }, fileId)
+            planChunks(
+                { name: file.name, size: file.size, fileHash, ...(folder ? { folder } : {}) },
+                fileId
+            )
         );
 }
 
@@ -48,7 +58,7 @@ function fileProgress({ headers, sizes }: UploadPlan, id: number, handle: EventH
     const total = sum(sizes);
     const sent = headers.map(() => 0);
     const reused = headers.map(() => 0);
-    const report = () =>
+    const report = (retryAfterSeconds?: number) =>
         handle({
             type: UploadEventType.Progress,
             id,
@@ -56,16 +66,27 @@ function fileProgress({ headers, sizes }: UploadPlan, id: number, handle: EventH
                 phase: UploadPhase.Uploading,
                 completed: sum(sent),
                 reused: sum(reused),
-                total
+                total,
+                ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds })
             }
         });
 
     return {
         report,
-        update: (chunkIndex: number, completed: number, existing: number) => {
-            sent[chunkIndex] = completed;
-            reused[chunkIndex] = existing;
-            report();
+        update: (
+            chunkIndex: number,
+            completed: number,
+            existing: number,
+            retryAfterSeconds?: number
+        ) => {
+            const alreadySent = Math.max(sent[chunkIndex] ?? 0, completed);
+            sent[chunkIndex] = alreadySent;
+            // A retry can find a partly sent chunk already stored; its bytes must not count twice.
+            reused[chunkIndex] = Math.min(
+                (sizes[chunkIndex] ?? 0) - alreadySent,
+                Math.max(reused[chunkIndex] ?? 0, existing)
+            );
+            report(retryAfterSeconds);
         }
     };
 }
@@ -80,9 +101,17 @@ export function uploadPlannedFile(
     email: string,
     transport: ChunkTransport,
     chunkLimit: ReturnType<typeof pLimit>,
-    handle: EventHandler
+    handle: EventHandler,
+    signal?: AbortSignal,
+    folder = ''
 ): AsyncResult<void, ApplicationError> {
     return Ok(undefined).andThenAsync(async () => {
+        if (signal?.aborted) {
+            handle({ type: UploadEventType.FileError, id, error: 'Upload cancelled.' });
+
+            return Ok(undefined);
+        }
+
         const progress = fileProgress(plan, id, handle);
         let failure: ApplicationError | null = null;
         let uploadedAny = false;
@@ -90,14 +119,18 @@ export function uploadPlannedFile(
 
         const results = await chunkLimit.map(plan.headers, async (header) => {
             if (failure) return Err(failure);
+            if (signal?.aborted) return Err(UPLOAD_CANCELLED);
 
             const result = await uploadChunk(
                 file,
                 header,
                 email,
                 transport,
-                (completed, existing) => progress.update(header.chunkIndex, completed, existing),
-                (event) => handle({ ...event, id })
+                (completed, existing, retryAfterSeconds) =>
+                    progress.update(header.chunkIndex, completed, existing, retryAfterSeconds),
+                (event) => handle({ ...event, id }),
+                signal,
+                folder
             );
 
             result.match({
@@ -128,9 +161,24 @@ export function uploadPlannedFile(
             return Ok(undefined);
         }
 
+        const warnings: UploadWarning[] = [];
+        const seen = new Set<UploadWarning['code']>();
+        for (const result of results)
+            result.inspect((response) => {
+                for (const warning of response.warnings ?? [])
+                    if (!seen.has(warning.code)) {
+                        seen.add(warning.code);
+                        warnings.push(warning);
+                    }
+            });
+
         const status = uploadedAny ? UploadStatus.Uploaded : UploadStatus.AlreadyExists;
         last.inspect((result) =>
-            handle({ type: UploadEventType.FileComplete, id, result: { ...result, status } })
+            handle({
+                type: UploadEventType.FileComplete,
+                id,
+                result: { ...result, status, ...(warnings.length ? { warnings } : {}) }
+            })
         );
 
         return Ok(undefined);

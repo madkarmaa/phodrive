@@ -1,7 +1,6 @@
-import type { IHasher } from 'hash-wasm';
 import { Err, Ok, type Result } from 'results-ts';
 import type { ApplicationError } from '../errors';
-import { digestHasher, updateHasher } from './hashers';
+import { digestHasher, updateHasher, type StreamingHasher } from './hashers';
 
 export const INTEGRITY_FAILED = {
     code: 'DOWNLOAD_INTEGRITY_FAILED',
@@ -16,10 +15,15 @@ export class ChunkVerifier {
         private readonly prefix: Uint8Array,
         private readonly payloadSize: number,
         private readonly totalSize: number,
-        private readonly bmpHasher: IHasher,
-        private readonly fileHasher: IHasher,
+        private readonly bmpHasher: StreamingHasher,
+        private readonly fileHasher: StreamingHasher,
         private readonly parts: Uint8Array<ArrayBuffer>[]
     ) {}
+
+    /** Original file bytes received, without the BMP prefix and padding. */
+    get payloadReceived(): number {
+        return Math.min(Math.max(0, this.offset - this.prefix.length), this.payloadSize);
+    }
 
     accept(block: Uint8Array): Result<void, ApplicationError> {
         const start = this.offset;

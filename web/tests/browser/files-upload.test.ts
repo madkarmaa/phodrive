@@ -3,8 +3,9 @@ import { afterEach, expect, vi, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import type { UploadedChunk } from '@madkarmaa/phodrive-core/files';
 import { uploadFiles, type UploadJob } from '#browser/files';
-import { HASH_BLOCK_BYTES, hashFile } from '@madkarmaa/phodrive-core/browser/upload/hash';
+import { hashFile } from '@madkarmaa/phodrive-core/browser/upload/hash';
 import { browserUploadResponse } from '../../../core/tests/helpers/upload';
+import { uploadWarningMessage } from '#browser/drive/upload-warning';
 import { PAYLOAD } from '../helpers/files';
 
 /** Chunk confirmations that disagree with what the browser sent. */
@@ -17,7 +18,7 @@ const DAMAGED_CHUNKS = {
 afterEach(() => vi.restoreAllMocks());
 
 /** Upload in browser mode, keeping each job's latest state and every confirmed chunk. */
-async function upload(files: File[], workers: number) {
+async function upload(files: File[], workers: number, accountId?: string) {
     const jobs = new Map<number, UploadJob>();
     const saved: UploadedChunk[] = [];
     const result = await uploadFiles(
@@ -26,7 +27,8 @@ async function upload(files: File[], workers: number) {
         workers,
         (job) => jobs.set(job.id, job),
         (chunk) => saved.push(chunk),
-        ProcessingMode.Browser
+        ProcessingMode.Browser,
+        accountId
     );
 
     return { result, jobs, saved };
@@ -53,21 +55,64 @@ test('browser hashes incrementally and posts raw slices with stable verified BMP
     expect(statuses(jobs).every((status) => status === UploadJobStatus.Complete)).toBe(true);
 });
 
-test('full-file hashing reads at most 1 MiB at once and retries reuse the immutable file hash', async () => {
+test('a metadata save warning keeps the upload complete and reaches the UI message', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) =>
+        browserUploadResponse(init, false, (events) =>
+            events.map((event) =>
+                event.type === UploadEventType.FileComplete
+                    ? {
+                          ...event,
+                          result: {
+                              ...event.result,
+                              warnings: [{ code: 'METADATA_SAVE_FAILED' as const }]
+                          }
+                      }
+                    : event
+            )
+        )
+    );
+
+    const { result, jobs } = await upload([new File([PAYLOAD], 'warning.bin')], 1);
+    const job = jobs.get(0);
+
+    expect(result.isOk()).toBe(true);
+    expect(job).toMatchObject({
+        status: UploadJobStatus.Complete,
+        result: { warnings: [{ code: 'METADATA_SAVE_FAILED' }] }
+    });
+    expect(uploadWarningMessage(job?.result?.warnings)).toBe(
+        'Uploaded, but Phodrive could not update its metadata index.'
+    );
+});
+
+test('account-targeted browser uploads send the header and stamp every chunk', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+        expect(new Headers(init?.headers).get('x-phodrive-account-id')).toBe('account-one');
+
+        return browserUploadResponse(init);
+    });
+
+    const { result, saved } = await upload([new File([PAYLOAD], 'proof.bin')], 1, 'account-one');
+
+    expect(result.isOk()).toBe(true);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ accountId: 'account-one', email: 'test@example.com' });
+});
+
+test('full-file hashing streams large files and retries reuse the immutable file hash', async () => {
     const file = new File([Buffer.alloc(3_000_000, 42)], 'bounded.bin');
     const full = vi
         .spyOn(file, 'arrayBuffer')
         .mockRejectedValue(new Error('whole file allocation prohibited'));
-    const slices = vi.spyOn(file, 'slice');
+    const stream = vi.spyOn(file, 'stream');
     const first = await hashFile(file, () => {});
     expect(first.unwrap()).toBe(
         createHash('sha256').update(Buffer.alloc(3_000_000, 42)).digest('hex')
     );
-    expect(slices).toHaveBeenCalledTimes(3);
-    expect(slices.mock.calls.every(([start, end]) => end! - start! <= HASH_BLOCK_BYTES)).toBe(true);
     const second = await hashFile(file, () => {});
     expect(second.unwrap()).toBe(first.unwrap());
-    expect(slices).toHaveBeenCalledTimes(3);
+    expect(stream).toHaveBeenCalledOnce();
     expect(full).not.toHaveBeenCalled();
 });
 
