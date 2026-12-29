@@ -33,6 +33,8 @@ const TEXT_EXTENSIONS = new Set(
 
 /** How a file can be shown, judged by its name because stored files carry no type. */
 export function previewType(name: string): { kind: PreviewKind; mime: string } | null {
+    if (!name.includes('.')) return null;
+
     const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
     // Always plain text, so a web page is shown as its source and never runs.
     if (TEXT_EXTENSIONS.has(extension)) return { kind: 'text', mime: 'text/plain' };

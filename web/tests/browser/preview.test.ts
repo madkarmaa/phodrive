@@ -52,7 +52,7 @@ test('web pages and scripts are only ever previewed as text, and SVG is not prev
     expect(previewType('page.HTML')).toEqual({ kind: 'text', mime: 'text/plain' });
     expect(previewType('photo.JPG')).toEqual({ kind: 'image', mime: 'image/jpeg' });
     expect(previewType('manual.pdf')).toEqual({ kind: 'pdf', mime: 'application/pdf' });
-    for (const name of ['drawing.svg', 'archive.zip', 'constructor', 'no-extension'])
+    for (const name of ['drawing.svg', 'archive.zip', 'constructor', 'no-extension', 'pdf'])
         expect(previewType(name)).toBeNull();
 });
 
