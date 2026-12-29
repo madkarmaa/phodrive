@@ -11,7 +11,12 @@ import {
 } from '@madkarmaa/phodrive-core/files';
 import { uploadIdentity } from '@madkarmaa/phodrive-core/browser/upload/hash';
 import { fileIdentity } from '@madkarmaa/phodrive-core/server/chunks';
-import { FolderPathSchema, RemoteBmpSchema, type RemoteBmp } from '@madkarmaa/phodrive-core/models';
+import {
+    FileNameSchema,
+    FolderPathSchema,
+    RemoteBmpSchema,
+    type RemoteBmp
+} from '@madkarmaa/phodrive-core/models';
 
 const HASH = 'ab'.repeat(32);
 
@@ -48,6 +53,13 @@ test('folder paths validate separators, segments, and limits', () => {
     expect(FolderPathSchema.safeParse('a'.repeat(513)).success).toBe(false);
     expect(RemoteBmpSchema.safeParse({ ...chunk(), chunkIndex: 1 }).success).toBe(true);
     expect(RemoteBmpSchema.safeParse({ ...chunk('Projects'), chunkIndex: 1 }).success).toBe(false);
+});
+
+test('a file name cannot point at a folder', () => {
+    for (const name of ['.', '..', 'a/b', 'a\\b'])
+        expect(FileNameSchema.safeParse(name).success).toBe(false);
+    for (const name of ['.env', '...', 'a..b'])
+        expect(FileNameSchema.safeParse(name).success).toBe(true);
 });
 
 test('directory picker paths combine with the current folder', () => {

@@ -8,11 +8,14 @@ export enum FileActionKind {
     DeleteForever = 'delete-forever'
 }
 
-/** Names become path segments and multipart filenames, so separators and controls are unsafe. */
+/**
+ * Names become path segments and multipart filenames, so separators, controls, `.` and `..` are
+ * unsafe.
+ */
 export const FileNameSchema = z
     .string()
     .min(1)
-    .refine((name) => !/[\\/\r\n\0]/.test(name));
+    .refine((name) => name !== '.' && name !== '..' && !/[\\/\r\n\0]/.test(name));
 
 export const MAX_FOLDER_PATH_LENGTH = 512;
 export const MAX_FOLDER_SEGMENT_LENGTH = 255;
