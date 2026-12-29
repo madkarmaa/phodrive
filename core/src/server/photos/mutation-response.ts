@@ -85,12 +85,7 @@ export function validateMutationResponse(
             return Err(SERVER_ERRORS.INVALID_MUTATION_RESPONSE);
 
         const identity = items[0]!;
-        if (identity !== requested[0])
-            return Err(
-                expected.has(identity)
-                    ? SERVER_ERRORS.INVALID_MUTATION_RESPONSE
-                    : SERVER_ERRORS.DUPLICATE_IN_TRASH
-            );
+        if (identity !== requested[0]) return Err(SERVER_ERRORS.DUPLICATE_IN_TRASH);
 
         return Ok({ applied: [identity], alreadyApplied: true });
     });
