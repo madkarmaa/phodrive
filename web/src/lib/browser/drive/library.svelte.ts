@@ -1,4 +1,5 @@
 import {
+    childFolders,
     filterFiles,
     folderTrail,
     fileType,
@@ -24,7 +25,6 @@ import {
 import type { DriveContext } from '#browser/drive/context.svelte';
 import { FolderNavigation } from '#browser/drive/folder-navigation';
 import type { FolderOpenMode } from '#browser/drive/folder-history';
-import { foldersFor, visibleFilesFor } from '#browser/drive/library-folders';
 import {
     applyLoadedPages,
     applyRefreshedSnapshots,
@@ -41,7 +41,8 @@ import {
 
 /** Library pagination, filtering, and stale-request protection for one account or a group. */
 export class DriveLibrary {
-    chunks = $state<UploadedChunk[]>([]);
+    /** Replaced as a whole: making every chunk reactive on its own is slow for large libraries. */
+    chunks = $state.raw<UploadedChunk[]>([]);
     hasMore = $state(false);
     loading = $state(false);
 
@@ -62,19 +63,15 @@ export class DriveLibrary {
     files = $derived(this.partitioned.files);
     trashFiles = $derived(this.partitioned.trash);
     availableTypes = $derived([...new Set(this.files.map((item) => fileType(item.name)))].sort());
+    // Sorted before filtering, so that typing and opening folders do not sort again.
+    private readonly sortedFiles = $derived.by(() => sortFiles(this.files, this.sortOrder()));
     filtering = $derived(!!(this.searchTerm || this.typeFilter || this.modifiedDays));
-    folders = $derived(foldersFor(this.files, this.folder, this.filtering));
+    folders = $derived(this.filtering ? [] : childFolders(this.files, this.folder));
     trail = $derived(folderTrail(this.folder));
     visibleFiles = $derived.by(() =>
-        visibleFilesFor(
-            this.files,
-            this.folder,
-            this.filtering,
-            this.searchTerm,
-            this.typeFilter,
-            this.modifiedDays,
-            this.sortOrder()
-        )
+        this.filtering
+            ? filterFiles(this.sortedFiles, this.searchTerm, this.typeFilter, this.modifiedDays)
+            : this.sortedFiles.filter((file) => file.folder === this.folder)
     );
     trashVisible = $derived.by(() =>
         sortFiles(filterFiles(this.trashFiles, this.searchTerm, '', ''), this.sortOrder())

@@ -8,7 +8,7 @@ import {
     type FileGroup,
     type UploadedChunk
 } from '@madkarmaa/phodrive-core/files';
-import { foldersFor, visibleFilesFor } from '#browser/drive/library-folders';
+import { DriveLibrary } from '#browser/drive/library.svelte';
 
 function file(name: string, at: number): FileGroup {
     return {
@@ -112,24 +112,35 @@ test('UC17 file types never collide with the empty all-types filter', () => {
 });
 
 test('folder browsing scopes files while filtering searches the loaded library', () => {
-    const files = [
-        file('root.txt', 1),
-        { ...file('inside.txt', 2), folder: 'Projects' },
-        { ...file('deep.ts', 3), folder: 'Projects/2026' }
+    const library = new DriveLibrary(
+        () => null,
+        () => false,
+        () => FileSort.NameAscending,
+        () => {}
+    );
+    library.chunks = [
+        chunk('1'.repeat(64), 0, { originalName: 'root.txt', at: 1, isLast: true }),
+        chunk('2'.repeat(64), 0, {
+            originalName: 'inside.txt',
+            folder: 'Projects',
+            at: 2,
+            isLast: true
+        }),
+        chunk('3'.repeat(64), 0, {
+            originalName: 'deep.ts',
+            folder: 'Projects/2026',
+            at: 3,
+            isLast: true
+        })
     ];
+    library.folder = 'Projects';
 
-    expect(
-        visibleFilesFor(files, 'Projects', false, '', '', '', FileSort.NameAscending).map(
-            (item) => item.name
-        )
-    ).toEqual(['inside.txt']);
-    expect(foldersFor(files, 'Projects', false)).toEqual([
+    expect(library.visibleFiles.map((item) => item.name)).toEqual(['inside.txt']);
+    expect(library.folders).toEqual([
         { path: 'Projects/2026', name: '2026', files: 1, subfolders: 0 }
     ]);
-    expect(
-        visibleFilesFor(files, 'Projects', true, 'deep', '', '', FileSort.NameAscending).map(
-            (item) => item.name
-        )
-    ).toEqual(['deep.ts']);
-    expect(foldersFor(files, 'Projects', true)).toEqual([]);
+
+    library.searchTerm = 'deep';
+    expect(library.visibleFiles.map((item) => item.name)).toEqual(['deep.ts']);
+    expect(library.folders).toEqual([]);
 });

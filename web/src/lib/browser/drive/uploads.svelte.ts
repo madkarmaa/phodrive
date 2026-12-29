@@ -16,7 +16,7 @@ import { uploadWarningMessage } from '#browser/drive/upload-warning';
 export class DriveUploads {
     panelOpen = $state(false);
     running = $state(false);
-    jobs = $state<UploadJob[]>([]);
+    jobs = $state.raw<UploadJob[]>([]);
 
     private sources: readonly File[] = [];
     private readonly owners = new Map<number, GoogleAccountSummary>();

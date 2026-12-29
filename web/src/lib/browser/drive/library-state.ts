@@ -24,7 +24,7 @@ export function libraryMembers(context: DriveContext | null): GoogleAccountSumma
     return context.kind === 'account' ? [context.account] : context.group.members;
 }
 
-export function mergeAccountChunks(
+function mergeAccountChunks(
     existing: readonly UploadedChunk[],
     found: readonly UploadedChunk[]
 ): UploadedChunk[] {

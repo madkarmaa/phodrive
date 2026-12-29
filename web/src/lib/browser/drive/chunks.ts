@@ -7,7 +7,6 @@ import {
 } from '@madkarmaa/phodrive-core/files';
 import { UploadJobStatus, type AccountFileLocationEdit } from '@madkarmaa/phodrive-core/models';
 import type { UploadJob } from '#browser/files';
-import { mergeAccountChunks } from '#browser/drive/library-state';
 
 function chunkKey(chunk: UploadedChunk): string {
     return `${fileKey(chunk)}:${chunk.chunkIndex}`;
@@ -38,21 +37,24 @@ export function withUploadedChunks(
     chunks: readonly UploadedChunk[],
     saved: readonly UploadedChunk[]
 ): UploadedChunk[] {
-    const confirmed = saved.map((chunk) => {
-        const owner = ownerKey(chunk);
-        const existing = chunksByAccount.get(owner) ?? [];
-        const current = existing.find(
-            (item) => item.mediaKey === chunk.mediaKey && item.fileId === chunk.fileId
+    const confirmed: UploadedChunk[] = [];
+    for (const [owner, found] of Map.groupBy(saved, ownerKey)) {
+        const existing = new Map(
+            chunksByAccount.get(owner)?.map((chunk) => [chunk.mediaKey, chunk])
         );
-        const updated = {
-            ...chunk,
-            displayName: chunk.displayName ?? current?.displayName,
-            displayFolder: chunk.displayFolder ?? current?.displayFolder
-        };
-        chunksByAccount.set(owner, mergeAccountChunks(existing, [updated]));
-
-        return updated;
-    });
+        for (const chunk of found) {
+            const stored = existing.get(chunk.mediaKey);
+            const current = stored?.fileId === chunk.fileId ? stored : undefined;
+            const updated = {
+                ...chunk,
+                displayName: chunk.displayName ?? current?.displayName,
+                displayFolder: chunk.displayFolder ?? current?.displayFolder
+            };
+            existing.set(chunk.mediaKey, updated);
+            confirmed.push(updated);
+        }
+        chunksByAccount.set(owner, [...existing.values()]);
+    }
     const added = new Set(confirmed.map(chunkKey));
 
     return [...confirmed, ...chunks.filter((item) => !added.has(chunkKey(item)))];
