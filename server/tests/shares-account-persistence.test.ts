@@ -102,7 +102,9 @@ describe.skipIf(!databaseUrl)('shares outlive their Google account row', () => {
         const { account, summary, token, file } = await activeShare(userId);
         await removeGoogleAccount(context, userId, account.id);
 
-        const revoked = await revokeShare(context, userId, summary.id);
+        // Turning sharing off must not stop an owner from revoking.
+        const sharingOff = { ...context, env: { ...context.env, sharing: null } };
+        const revoked = await revokeShare(sharingOff, userId, summary.id);
         expect(revoked.unwrap()).toMatchObject({ status: 'revoked' });
         expect(revoked.unwrap().revokedAt).not.toBeNull();
 
