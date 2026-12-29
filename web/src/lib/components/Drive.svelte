@@ -56,6 +56,8 @@
     onMount(() => {
         drive.initialize();
         void drive.loadDrive();
+
+        return () => drive.library.dispose();
     });
 
     function upload(files: File[]) {

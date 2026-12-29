@@ -155,3 +155,22 @@ test('folder history ignores repeated opens', () => {
     expect(history.pushes).toHaveLength(0);
     vi.restoreAllMocks();
 });
+
+test('a disposed drive no longer changes the folder or the address', () => {
+    const history = fakeHistory();
+    const setFolder = vi.fn();
+    const navigation = new FolderNavigation(
+        () => '',
+        setFolder,
+        () => [],
+        new FolderHistory(history.env)
+    );
+    navigation.settle(false);
+    navigation.dispose();
+    setFolder.mockClear();
+
+    history.go('/files?folder=Projects');
+
+    expect(setFolder).not.toHaveBeenCalled();
+    expect(history.url()).toBe('http://localhost/files?folder=Projects');
+});

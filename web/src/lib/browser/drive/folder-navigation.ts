@@ -20,6 +20,10 @@ export class FolderNavigation {
         this.pending = this.history.start((path) => this.follow(path));
     }
 
+    dispose(): void {
+        this.history.stop();
+    }
+
     has(path: string): boolean {
         if (this.initial && this.hasMore && this.pending === path) return true;
 

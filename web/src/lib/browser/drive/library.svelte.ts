@@ -95,6 +95,10 @@ export class DriveLibrary {
         );
     }
 
+    dispose() {
+        this.navigation.dispose();
+    }
+
     openFolder(path: string, mode: FolderOpenMode = 'push') {
         this.navigation.open(path, mode);
     }

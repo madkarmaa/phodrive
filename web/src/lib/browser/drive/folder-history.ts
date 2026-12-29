@@ -48,12 +48,13 @@ export function folderFromUrl(url: string): string {
 }
 
 export class FolderHistory {
-    private stop: (() => void) | null = null;
+    /** Stop following the browser's back and forward buttons. */
+    stop = () => {};
 
     constructor(private readonly env: FolderHistoryEnv = browserEnv()) {}
 
     start(onFolder: (folder: string) => void): string {
-        this.stop?.();
+        this.stop();
         this.stop = this.env.listen((url) => onFolder(folderFromUrl(url)));
 
         return folderFromUrl(this.env.read());
