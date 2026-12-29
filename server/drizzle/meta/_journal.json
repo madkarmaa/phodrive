@@ -12,22 +12,8 @@
     {
       "idx": 1,
       "version": "7",
-      "when": 1793789519688,
-      "tag": "0001_account_groups",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1793918638750,
-      "tag": "0002_public_shares",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
       "when": 1795226594132,
-      "tag": "0003_file_locations",
+      "tag": "0001_groups_folders_shares",
       "breakpoints": true
     }
   ]
