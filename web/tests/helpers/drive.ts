@@ -11,11 +11,6 @@ export const SECOND_ACCOUNT: GoogleAccountSummary = {
     email: 'second@example.com'
 };
 
-export const THIRD_ACCOUNT: GoogleAccountSummary = {
-    id: 'account-c',
-    email: 'third@example.com'
-};
-
 /** Point the drive at one account without making the account-list request. */
 export function useAccount(drive: DriveController, account = TEST_ACCOUNT) {
     drive.context.accounts = [account];

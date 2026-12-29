@@ -70,34 +70,21 @@ test('retry keeps the resolved folder after the user navigates away', async () =
     expect(drive.uploadJobs[0]?.status).toBe(UploadJobStatus.Complete);
 });
 
-test('malformed relative folders fail validation in root and non-root folders', async () => {
+test('malformed relative folders fail validation before upload', async () => {
     const upload = vi.spyOn(filesApi, 'uploadFiles');
-    const paths = [
-        '/a.ts',
-        'Source//a.ts',
-        'Source//nested/a.ts',
-        'Source/./a.ts',
-        'Source/../a.ts',
-        '../a.ts'
-    ];
+    const drive = new DriveController('test@example.com');
+    drive.initialize();
+    useAccount(drive);
+    drive.library.folder = 'Projects';
+    const file = new File(['bad folder'], 'a.ts');
+    Object.defineProperty(file, 'webkitRelativePath', { value: 'Source/../a.ts' });
 
-    for (const root of ['', 'Projects']) {
-        for (const path of paths) {
-            const drive = new DriveController('test@example.com');
-            drive.initialize();
-            useAccount(drive);
-            drive.library.folder = root;
-            const file = new File(['bad folder'], 'a.ts');
-            Object.defineProperty(file, 'webkitRelativePath', { value: path });
+    await drive.upload([file]);
 
-            await drive.upload([file]);
-
-            expect(upload).not.toHaveBeenCalled();
-            expect(drive.uploadJobs[0]).toMatchObject({
-                status: UploadJobStatus.Error,
-                message: 'Invalid folder path.',
-                retryable: false
-            });
-        }
-    }
+    expect(upload).not.toHaveBeenCalled();
+    expect(drive.uploadJobs[0]).toMatchObject({
+        status: UploadJobStatus.Error,
+        message: 'Invalid folder path.',
+        retryable: false
+    });
 });

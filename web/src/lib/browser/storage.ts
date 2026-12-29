@@ -52,7 +52,7 @@ export const FILE_SORT_SERIALIZER = enumSerializer(FileSortSchema);
 export const FILE_LAYOUT_SERIALIZER = enumSerializer(FileLayoutSchema);
 export const REFRESH_INTERVAL_SERIALIZER = nullableNumberSerializer(RefreshIntervalSchema);
 export const CONCURRENT_WORKERS_SERIALIZER = nullableNumberSerializer(ConcurrentWorkersSchema);
-export const DRIVE_CONTEXT_SERIALIZER = jsonSerializer(DriveContextSelectionSchema);
+const DRIVE_CONTEXT_SERIALIZER = jsonSerializer(DriveContextSelectionSchema);
 
 /** Per-page reactive preferences, with validated data and synchronization across tabs. */
 export class BrowserPreferences {

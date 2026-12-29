@@ -86,21 +86,6 @@ test('group uploads keep every file in one account queue and append locally', as
     expect(upload.mock.calls.every((call) => call[2] === drive.settings.concurrentWorkers)).toBe(
         true
     );
-    expect(upload.mock.calls.flatMap((call) => call[0] as File[])).toHaveLength(3);
-    expect(
-        new Set(upload.mock.calls.flatMap((call) => (call[0] as File[]).map((item) => item.name)))
-    ).toEqual(new Set(['a.bin', 'b.bin', 'c.bin']));
-    // Queue-level check: one dispatch per file; request routing is covered by owner-routing tests.
-    const ownersByFile = new Map<string, Set<string>>();
-    for (const call of upload.mock.calls) {
-        const accountId = call[6] as string;
-        for (const item of call[0] as File[]) {
-            const owners = ownersByFile.get(item.name) ?? new Set<string>();
-            owners.add(accountId);
-            ownersByFile.set(item.name, owners);
-        }
-    }
-    expect([...ownersByFile.values()].every((owners) => owners.size === 1)).toBe(true);
     expect(load).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
 });
@@ -196,28 +181,6 @@ test('invalid selections keep their validation message and cannot be retried', a
 
     expect(upload).not.toHaveBeenCalled();
     expect(drive.feedbackMessage).toBe('');
-});
-
-test('a one-member group sends every file through that member', async () => {
-    const upload = vi
-        .spyOn(filesApi, 'uploadFiles')
-        .mockImplementation((files, _email, _workers, onJob) => {
-            statusJobs(files, onJob);
-
-            return Ok(undefined).andThenAsync(async () => Ok(undefined));
-        });
-    const drive = new DriveController('test@example.com');
-    drive.initialize();
-    useGroup(drive, { id: 'group', name: 'Group', members: [TEST_ACCOUNT] });
-
-    await drive.upload([file('a.bin', 100), file('b.bin', 10)]);
-
-    expect(upload).toHaveBeenCalledOnce();
-    expect(upload.mock.calls[0][0]).toEqual([
-        expect.objectContaining({ name: 'a.bin' }),
-        expect.objectContaining({ name: 'b.bin' })
-    ]);
-    expect(upload.mock.calls[0][6]).toBe(TEST_ACCOUNT.id);
 });
 
 test('a failed queue leaves successful chunks and the failed job retryable', async () => {

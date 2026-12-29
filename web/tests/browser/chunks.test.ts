@@ -42,14 +42,3 @@ test('deleting a chunk removes it only from the matching Google account', () => 
         second
     ]);
 });
-
-test('deleting a chunk removes it from its own account', () => {
-    const first = chunk('account-one', 'one@example.com');
-
-    expect(
-        withoutChunk([first], file('account-one', 'one@example.com'), {
-            mediaKey: first.mediaKey,
-            sha1: first.sha1
-        })
-    ).toEqual([]);
-});

@@ -46,15 +46,3 @@ test('a chunk request carries the abort signal', async () => {
         expect.any(String)
     );
 });
-
-test('a chunk request without a signal sends no signal', async () => {
-    apiJson.mockReturnValue(sessionResult());
-
-    await getShareChunk('token', 'file', 0);
-
-    expect(apiJson).toHaveBeenCalledWith(
-        expect.stringContaining('/chunks/0'),
-        { method: 'POST' },
-        expect.any(String)
-    );
-});

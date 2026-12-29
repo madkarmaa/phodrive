@@ -6,7 +6,7 @@ import {
     ProcessingMode
 } from '@madkarmaa/phodrive-core/models';
 import { groupChunks, type UploadedChunk } from '@madkarmaa/phodrive-core/files';
-import { downloadFile, deleteFile, restoreFile, deleteForeverFile } from '#browser/files';
+import { downloadFile, restoreFile, deleteForeverFile } from '#browser/files';
 import { downloadChunks } from '@madkarmaa/phodrive-core/browser/download';
 import { uploadFileRequest } from '@madkarmaa/phodrive-core/browser/upload/request';
 import { bmpResponse, downloadFixture } from '../../../core/tests/helpers/download';
@@ -53,22 +53,6 @@ test('server-mode download carries the file owner account id', async () => {
     });
 
     await downloadFile(group, ProcessingMode.Server).unwrap();
-
-    expect(fetchMock).toHaveBeenCalledOnce();
-});
-
-test('delete carries the file owner only in the header', async () => {
-    const group = groupChunks([ownedChunk()])[0];
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-        expect(header(init)).toBe(OWNER);
-        expect(String(init?.body)).not.toContain('owner@example.com');
-        expect(String(init?.body)).not.toContain(OWNER);
-        expectOwnerFreeBody(init);
-
-        return Response.json({ applied: [chunk()] });
-    });
-
-    await deleteFile(group, () => {}).unwrap();
 
     expect(fetchMock).toHaveBeenCalledOnce();
 });

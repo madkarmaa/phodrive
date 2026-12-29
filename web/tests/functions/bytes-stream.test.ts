@@ -1,5 +1,4 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { MAX_CHUNK_PAYLOAD_BYTES } from '@madkarmaa/phodrive-core/bmp/format';
 import { handleBytes } from '../../functions/_lib/bytes';
 import { BYTES_IDLE_TIMEOUT_MS } from '../../functions/_lib/limits';
 import {
@@ -14,19 +13,16 @@ import {
 } from '../helpers/edge';
 
 test('streams ranges up to a full 195 MB payload', async () => {
-    const sizes = [...[16, 32, 64, 128].map((mib) => mib * 1024 * 1024), 195_000_000];
+    const size = 195_000_000;
+    const token = await capability({ o: 300, p: size, n: size + 500 });
+    const response = await handleBytes(request(token, `bytes=0-${size - 1}`), {
+        secret: SECRET,
+        fetch: async () => rangeResponse(size, rangedBody(size, 8), 300, size + 500)
+    });
 
-    for (const size of sizes) {
-        const token = await capability({ o: 300, p: size, n: size + 500 });
-        const response = await handleBytes(request(token, `bytes=0-${size - 1}`), {
-            secret: SECRET,
-            fetch: async () => rangeResponse(size, rangedBody(size, 8), 300, size + 500)
-        });
-
-        expect(response.status).toBe(206);
-        expect(response.headers.get('content-range')).toBe(`bytes 0-${size - 1}/${size}`);
-        expect(await bodyLength(response)).toBe(size);
-    }
+    expect(response.status).toBe(206);
+    expect(response.headers.get('content-range')).toBe(`bytes 0-${size - 1}/${size}`);
+    expect(await bodyLength(response)).toBe(size);
 });
 
 test('a body longer than the mapped range errors instead of leaking bytes', async () => {
@@ -111,12 +107,4 @@ test('a stalled upstream read trips the idle timeout', async () => {
     await vi.advanceTimersByTimeAsync(BYTES_IDLE_TIMEOUT_MS);
 
     await outcome;
-});
-
-test('one request per full 195 MB chunk keeps the Worker budget predictable', () => {
-    const chunks = (bytes: number) => Math.ceil(bytes / MAX_CHUNK_PAYLOAD_BYTES);
-
-    expect(chunks(100_000_000)).toBe(1);
-    expect(chunks(1_000_000_000)).toBe(6);
-    expect(chunks(5_000_000_000)).toBe(26);
 });

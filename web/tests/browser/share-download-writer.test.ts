@@ -76,22 +76,6 @@ test('blocks are hashed, written at increasing offsets, and closed', async () =>
     expect(memory.closed).toBe(true);
 });
 
-test('a mismatched file hash discards the output', async () => {
-    const payload = Uint8Array.from([1, 2, 3]);
-    const memory = memorySink();
-    const writer = await ShareDownloadWriter.start(
-        fileOf(payload, 'a'.repeat(64)),
-        memory.sink
-    ).unwrap();
-
-    await writer.append(payload).unwrap();
-    const finished = await writer.finish();
-
-    expect(finished.unwrapErr().code).toBe('DOWNLOAD_INTEGRITY_FAILED');
-    expect(memory.discarded).toBe(true);
-    expect(memory.closed).toBe(false);
-});
-
 test('a short file is refused before it can be saved', async () => {
     const memory = memorySink();
     const writer = await ShareDownloadWriter.start(

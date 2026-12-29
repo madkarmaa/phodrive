@@ -2,7 +2,7 @@ import { FileActionKind, UploadJobStatus, UploadStatus } from '@madkarmaa/phodri
 import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import { Err, Ok } from 'results-ts';
 import { DriveController } from '#browser/drive/index.svelte';
-import { SECOND_ACCOUNT, TEST_ACCOUNT, useAccount, useGroup } from '../helpers/drive';
+import { SECOND_ACCOUNT, TEST_ACCOUNT, useAccount } from '../helpers/drive';
 import * as filesApi from '#browser/files';
 import * as libraryApi from '@madkarmaa/phodrive-core/browser/library';
 import { chunk } from '../helpers/files';

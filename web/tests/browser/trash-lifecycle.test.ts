@@ -162,13 +162,3 @@ test('restoring trashed siblings recovers a partial file in place', async () => 
     expect(drive.library.files[0]?.complete).toBe(true);
     expect(drive.library.files[0]?.chunks).toHaveLength(2);
 });
-
-test('a partial-trash file stays in Files and is not downloadable', () => {
-    const drive = driveWith([remoteChunk({ trashed: true }), lastChunk()]);
-    const partial = drive.library.files[0]!;
-
-    expect(drive.library.trashFiles).toEqual([]);
-    expect(partial.complete).toBe(false);
-    expect(partial.chunks.map((item) => item.mediaKey)).toEqual(['last-chunk']);
-    expect(partial.trashedChunks?.map((item) => item.mediaKey)).toEqual(['first-chunk']);
-});

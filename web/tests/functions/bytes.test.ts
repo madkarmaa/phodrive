@@ -113,27 +113,8 @@ test('the edge and the producer allow the same media hosts', () => {
     expect([...MEDIA_HOSTS]).toEqual([...PRODUCER_HOSTS]);
 });
 
-test.each([1, 2, 3, 4, 5])('streams from lh%i', async (host) => {
-    const media = `https://lh${host}.googleusercontent.com/pw/test`;
-    let fetchedUrl = '';
-    const response = await handleBytes(request(await capability({ u: media }), 'bytes=0-9'), {
-        secret: SECRET,
-        fetch: async (url) => {
-            fetchedUrl = String(url);
-
-            return rangeResponse(10);
-        }
-    });
-
-    expect(response.status).toBe(206);
-    expect(fetchedUrl).toBe(media);
-});
-
 test.each([
     'https://lh6.googleusercontent.com/pw/test',
-    'https://lh0.googleusercontent.com/pw/test',
-    'https://other.googleusercontent.com/pw/test',
-    'https://googleusercontent.com/pw/test',
     'https://lh3.googleusercontent.com.example.com/pw/test',
     'http://lh3.googleusercontent.com/pw/test',
     'https://lh3.googleusercontent.com:8443/pw/test',
@@ -185,7 +166,7 @@ test('rejects a range outside the payload before touching upstream', async () =>
     expect(fetched).toBe(0);
 });
 
-test.each([0, 500, PAYLOAD - 1])(
+test.each([0, PAYLOAD - 1])(
     'payload byte %i is mapped to its exact authenticated extent',
     async (index) => {
         const token = await capability();

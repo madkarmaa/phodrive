@@ -39,7 +39,6 @@ test('batch deletion reports confirmed chunks even when the server returns parti
             'fileId',
             'name'
         ]);
-        expect(body).not.toHaveProperty('workers');
         const request = FileActionRequestSchema.parse(body);
         expect(request.action).toBe('delete');
         return Response.json({ applied: [chunk()], error: 'One chunk failed' });

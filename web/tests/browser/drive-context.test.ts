@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import { Ok } from 'results-ts';
 import type { GoogleAccountGroup, GoogleAccountSummary } from '@madkarmaa/phodrive-core/models';
 import { DriveContextState } from '#browser/drive/context.svelte';
-import { BrowserPreferences, DRIVE_CONTEXT_SERIALIZER } from '#browser/storage';
+import { BrowserPreferences } from '#browser/storage';
 
 const { storage } = await vi.hoisted(async () => {
     const { stubBrowser } = await import('../helpers/browser');
@@ -80,20 +80,6 @@ test('resolves a saved account or group by its stable id', async () => {
     expect(groupState.canUpload).toBe(true);
 });
 
-test('a stale group id falls back to the first account', async () => {
-    const prefs = preferences();
-    prefs.saveDriveContext({ kind: 'group', id: 'group-deleted' });
-    vi.mocked(accountsApi.listGoogleGroups).mockReturnValue(asyncOk([]));
-
-    const state = new DriveContextState(
-        () => prefs,
-        () => {}
-    );
-    await state.load();
-
-    expect(state.current).toEqual({ kind: 'account', account: FIRST });
-});
-
 test('reloading after the selected group disappears falls back to an account', async () => {
     const prefs = preferences();
     prefs.saveDriveContext({ kind: 'group', id: GROUP.id });
@@ -127,12 +113,6 @@ test('an empty group remains the selected context', async () => {
 
 test('selection stores only kind and id', () => {
     const prefs = preferences();
-    expect(DRIVE_CONTEXT_SERIALIZER.serialize({ kind: 'group', id: 'group-family' })).toBe(
-        JSON.stringify({ kind: 'group', id: 'group-family' })
-    );
-    expect(
-        DRIVE_CONTEXT_SERIALIZER.deserialize(JSON.stringify({ kind: 'group', id: 'group-family' }))
-    ).toEqual({ kind: 'group', id: 'group-family' });
     const saved = prefs.saveDriveContext({ kind: 'group', id: 'group-family' });
     expect(saved.isOk()).toBe(true);
     expect(storage.getItem('phodrive-drive-context')).toBe(

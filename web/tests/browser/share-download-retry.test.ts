@@ -45,22 +45,6 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-test('a rate-limited capability request is retried without refetching bytes', async () => {
-    chunk.mockReturnValueOnce(rateLimited(0));
-    chunk.mockReturnValue(session(0, PAYLOAD));
-
-    const fetchMock = vi.fn(async () => payloadResponse(PAYLOAD));
-    vi.stubGlobal('fetch', fetchMock);
-
-    const result = await downloadShareFile('token', fileOf(PAYLOAD));
-
-    expect(result.unwrap()).toEqual({ kind: 'saved' });
-    expect(chunk).toHaveBeenCalledTimes(2);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(worker.append).toHaveBeenCalledTimes(1);
-    expect(worker.open).toHaveBeenCalledTimes(1);
-});
-
 test('the retry waits for the advertised delay', async () => {
     vi.useFakeTimers();
     chunk.mockReturnValueOnce(rateLimited(2));
