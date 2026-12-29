@@ -4,6 +4,7 @@ UPDATE "google_account" SET "id" = gen_random_uuid() WHERE "id" IS NULL;--> stat
 ALTER TABLE "google_account" ALTER COLUMN "id" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "google_account" ADD CONSTRAINT "google_account_pkey" PRIMARY KEY ("id");--> statement-breakpoint
 ALTER TABLE "google_account" ADD CONSTRAINT "google_account_user_id_id_unique" UNIQUE("user_id","id");--> statement-breakpoint
+UPDATE "google_account" SET "email" = lower("email");--> statement-breakpoint
 ALTER TABLE "google_account" ADD CONSTRAINT "google_account_user_id_email_unique" UNIQUE("user_id","email");--> statement-breakpoint
 CREATE TABLE "chunk_metadata" (
 	"user_id" text NOT NULL,
