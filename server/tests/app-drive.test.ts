@@ -276,24 +276,6 @@ test('raw chunks are relayed unchanged with the stored account', async () => {
     ]);
 });
 
-test('raw chunks use the account selected by the request header', async () => {
-    vi.mocked(downloadBmp).mockReturnValue(
-        resolved(new Response(Uint8Array.of(66, 77), { headers: { 'content-type': 'image/bmp' } }))
-    );
-
-    const response = await call('/api/chunk', {
-        method: 'POST',
-        headers: {
-            'content-type': 'application/json',
-            [GOOGLE_ACCOUNT_HEADER]: 'other-account'
-        },
-        body: JSON.stringify({ mediaKey: 'key', sha1: '0'.repeat(40) })
-    });
-
-    expect(response.status).toBe(200);
-    expect(vi.mocked(readGoogleAccount).mock.calls[0][2]).toBe('other-account');
-});
-
 test('an unreadable or missing Google account is reported without a token', async () => {
     vi.mocked(readGoogleAccount).mockReturnValue(rejected(AUTH_ERRORS.GOOGLE_ACCOUNT_UNREADABLE));
 

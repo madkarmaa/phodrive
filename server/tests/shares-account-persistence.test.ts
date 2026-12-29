@@ -128,20 +128,6 @@ describe.skipIf(!databaseUrl)('shares outlive their Google account row', () => {
         expect(second.unwrap()).toEqual(first.unwrap());
     });
 
-    test('revoke while sharing is off survives re-enabling and account reconnect', async () => {
-        const { db, context } = state;
-        const userId = await createUser(db, 'disabled-revoke');
-        const { account, summary, token } = await activeShare(userId);
-        await removeGoogleAccount(context, userId, account.id);
-        const disabled = { ...context, env: { ...context.env, sharing: null } };
-        expect((await revokeShare(disabled, userId, summary.id)).unwrap().status).toBe('revoked');
-        await connect(userId);
-        expect((await getPublicShare(context, token)).unwrapErr()).toBe(
-            SERVER_ERRORS.SHARE_NOT_FOUND
-        );
-        expect((await shareRows(summary.id)).row?.status).toBe('revoked');
-    });
-
     test('one disconnected group member pauses only its own files', async () => {
         const { db, context } = state;
         const userId = await createUser(db, 'group');

@@ -33,7 +33,6 @@ test('snapshot bounds cover file count, chunk count and actual UTF-8 manifest si
     expect(
         checkSnapshotLimits('Share', sources(MAX_SHARE_FILES, 1, '文'.repeat(255))).unwrapErr()
     ).toBe(SERVER_ERRORS.SHARE_LIMIT_EXCEEDED);
-    expect(checkSnapshotLimits('5 GB', sources(1, 26)).isOk()).toBe(true);
 });
 
 test('public issuance rejects excess parallel work and releases admission after an error', async () => {

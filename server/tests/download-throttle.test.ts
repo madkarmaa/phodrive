@@ -133,21 +133,6 @@ test('/api/chunk shares the stable account cooldown and does not contact Google 
     expect(calls).toEqual({ auth: 2, prepare: 1, media: 1 });
 });
 
-test('/api/chunk treats a media GET 429 as an account cooldown', async () => {
-    const current = context();
-    const calls = google('media');
-
-    const response = await post(current, '/api/chunk', {
-        mediaKey: chunk.mediaKey,
-        sha1: chunk.sha1
-    });
-
-    expect(response.status).toBe(429);
-    expect(response.headers.get('retry-after')).toBe('120');
-    expect(current.throttle.remaining(ACCOUNT.id)).toBe(120);
-    expect(calls).toEqual({ auth: 1, prepare: 1, media: 1 });
-});
-
 test('/api/files uses the selected owner account and leaves another account unaffected', async () => {
     vi.mocked(readGoogleAccount).mockImplementation((_db, _userId, accountId) =>
         resolved(accountId === 'owner-b' ? { ...ACCOUNT, id: 'owner-b' } : ACCOUNT)

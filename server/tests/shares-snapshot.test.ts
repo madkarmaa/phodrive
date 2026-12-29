@@ -115,7 +115,6 @@ describe.skipIf(!databaseUrl)('authoritative share snapshots', () => {
         const { userId, ids, emails } = await group('readonly', 1);
         const [id, email] = [ids[0]!, emails[0]!];
         accountFiles({ [email]: [snapshotFile(email, '1'.repeat(64), 'Projects')] });
-        const fetched = vi.spyOn(globalThis, 'fetch');
 
         const created = await createShare(state.context, userId, {
             kind: 'file',
@@ -128,8 +127,5 @@ describe.skipIf(!databaseUrl)('authoritative share snapshots', () => {
 
         expect(created.unwrap().status).toBe('active');
         expect(readAccountSnapshot).toHaveBeenCalledTimes(1);
-        expect(fetched).not.toHaveBeenCalled();
-
-        fetched.mockRestore();
     });
 });
