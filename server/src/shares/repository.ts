@@ -143,6 +143,8 @@ export function insertShare(
                     ...input,
                     userId,
                     status: 'active',
+                    // The column has no time zone, so its default would be the database's local time.
+                    createdAt: new Date(),
                     publicToken: randomBytes(24).toString('base64url')
                 })
                 .onConflictDoNothing({ target: [share.userId, share.requestKey] })

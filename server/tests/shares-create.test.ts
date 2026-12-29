@@ -83,6 +83,7 @@ describe.skipIf(!databaseUrl)('share creation', () => {
 
         expect(first.unwrap()).toMatchObject({ kind: 'file', status: 'active', fileCount: 1 });
         expect(second.unwrap()).toEqual(first.unwrap());
+        expect(Math.abs(Date.now() - Date.parse(first.unwrap().createdAt))).toBeLessThan(60_000);
         expect(first.unwrap().publicPath).toMatch(/^\/s\//);
 
         const listed = await listShares(context.db, userId);
