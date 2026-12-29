@@ -12,12 +12,7 @@ import type { ApplicationError } from '../../errors';
 import type { UploadedChunk } from '../../files';
 import { resolveFolder, resolveUploadFolder } from '../../files';
 import { schemaResult } from '../../validation';
-import {
-    httpChunkTransport,
-    httpChunkTransportFor,
-    uploadFileRequest,
-    type ChunkTransport
-} from './request';
+import { httpChunkTransportFor, uploadFileRequest, type ChunkTransport } from './request';
 import {
     createUploadJobs,
     createUploadEventHandler,
@@ -99,7 +94,7 @@ export function uploadFiles(
                   concurrency,
                   onJob,
                   emittedChunk,
-                  accountId ? httpChunkTransportFor(accountId, signal) : httpChunkTransport,
+                  httpChunkTransportFor(accountId, signal),
                   signal,
                   folders
               )
