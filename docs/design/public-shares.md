@@ -202,9 +202,3 @@ that local origin. The Vite proxy does not need an `/api/bytes` route.
 
 Cloudflare Pages must build with `web` as the project root so it picks up `web/functions`; the static
 site is still the SvelteKit `build` output.
-
-## Draft database recovery
-
-Anyone who ran the unmerged PR #90 draft schema locally must recreate that development database.
-The rewritten `0002_public_shares.sql` is the only sharing migration; there is no migration or
-production compatibility path from the abandoned draft schema.
