@@ -186,7 +186,12 @@ export const fileLocation = pgTable(
         primaryKey({
             name: 'file_location_scope_pk',
             columns: [table.userId, table.googleAccountEmail, table.mediaKey, table.fileId]
-        })
+        }),
+        index('file_location_folder_idx').on(
+            table.userId,
+            table.googleAccountEmail,
+            table.folder.op('text_pattern_ops')
+        )
     ]
 );
 
@@ -220,6 +225,11 @@ export const chunkMetadata = pgTable(
             name: 'chunk_metadata_account_fk',
             columns: [table.userId, table.googleAccountId],
             foreignColumns: [googleAccount.userId, googleAccount.id]
-        }).onDelete('cascade')
+        }).onDelete('cascade'),
+        index('chunk_metadata_folder_idx').on(
+            table.userId,
+            table.googleAccountId,
+            table.folder.op('text_pattern_ops')
+        )
     ]
 );

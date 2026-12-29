@@ -1,4 +1,5 @@
-import { and, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { unionAll } from 'drizzle-orm/pg-core';
 import { Err, Ok } from 'results-ts';
 import { movedFolder } from '@madkarmaa/phodrive-core/files';
 import { FolderPathSchema, type FolderMoveRequest } from '@madkarmaa/phodrive-core/models';
@@ -50,38 +51,48 @@ export function moveFolder(db: Database, userId: string, { context, from, to }: 
                     : AUTH_ERRORS.GROUP_MEMBER_INVALID
             );
 
-        const folder = sql<string>`coalesce(${fileLocation.folder}, ${chunkMetadata.folder}, '')`;
-        const isUnder = (path: string) =>
-            or(eq(folder, path), sql`starts_with(${folder}, ${`${path}/`})`);
-        const nearby = await tx
-            .select({
-                googleAccountEmail: googleAccount.email,
-                mediaKey: chunkMetadata.mediaKey,
-                fileId: chunkMetadata.fileId,
-                folder
-            })
-            .from(chunkMetadata)
-            .innerJoin(googleAccount, eq(googleAccount.id, chunkMetadata.googleAccountId))
-            .leftJoin(
-                fileLocation,
-                and(
-                    eq(fileLocation.userId, chunkMetadata.userId),
-                    eq(fileLocation.googleAccountEmail, googleAccount.email),
-                    eq(fileLocation.mediaKey, chunkMetadata.mediaKey),
-                    eq(fileLocation.fileId, chunkMetadata.fileId)
-                )
-            )
-            .where(
-                and(
-                    eq(chunkMetadata.userId, userId),
-                    eq(chunkMetadata.chunkIndex, 0),
-                    inArray(
-                        chunkMetadata.googleAccountId,
-                        accounts.map((account) => account.id)
-                    ),
-                    or(isUnder(from), isUnder(to))
-                )
+        const isNearby = (folder: typeof fileLocation.folder | typeof chunkMetadata.folder) =>
+            or(
+                ...[from, to].flatMap((path) => [
+                    eq(folder, path),
+                    sql`starts_with(${folder}, ${`${path}/`})`
+                ])
             );
+        const findFiles = (where: SQL | undefined) =>
+            tx
+                .select({
+                    googleAccountEmail: googleAccount.email,
+                    mediaKey: chunkMetadata.mediaKey,
+                    fileId: chunkMetadata.fileId,
+                    folder: sql<string>`coalesce(${fileLocation.folder}, ${chunkMetadata.folder})`
+                })
+                .from(chunkMetadata)
+                .innerJoin(googleAccount, eq(googleAccount.id, chunkMetadata.googleAccountId))
+                .leftJoin(
+                    fileLocation,
+                    and(
+                        eq(fileLocation.userId, chunkMetadata.userId),
+                        eq(fileLocation.googleAccountEmail, googleAccount.email),
+                        eq(fileLocation.mediaKey, chunkMetadata.mediaKey),
+                        eq(fileLocation.fileId, chunkMetadata.fileId)
+                    )
+                )
+                .where(
+                    and(
+                        eq(chunkMetadata.userId, userId),
+                        eq(chunkMetadata.chunkIndex, 0),
+                        inArray(
+                            chunkMetadata.googleAccountId,
+                            accounts.map((account) => account.id)
+                        ),
+                        where
+                    )
+                );
+        // Moved files and files still in their first folder, apart so that each can use its index.
+        const nearby = await unionAll(
+            findFiles(isNearby(fileLocation.folder)),
+            findFiles(and(isNull(fileLocation.folder), isNearby(chunkMetadata.folder)))
+        );
         const files = nearby.filter((file) => movedFolder(file.folder, from, to) !== null);
         if (!files.length) return Err(FOLDER_NOT_FOUND);
         // Merging two folders cannot be undone, because nothing records which file came from where.
